@@ -38,6 +38,18 @@ print('PRODUCTION_OK')
     assert (tmp_path/'uploads').exists()
 
 
+def test_tesseract_health_does_not_start_paddle(tmp_path):
+    result = boot(tmp_path, """
+import app, sys
+with app.app.test_client() as client:
+ response=client.get('/api/ocr/health')
+ assert response.status_code==200
+ assert response.json=={'ready':True,'warming':False,'engine':'tesseract'}
+ assert 'paddleocr' not in sys.modules
+""", OCR_ENGINE='tesseract')
+    assert result.returncode == 0, result.stderr
+
+
 def test_production_requires_persistent_database(tmp_path):
     result=boot(tmp_path,'import db',SQLITE_PATH='')
     assert result.returncode!=0

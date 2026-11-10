@@ -427,6 +427,8 @@ def run_document_job(work, key, cleanup=lambda: None):
 
 @app.route("/api/ocr/health", methods=["GET"])
 def ocr_health():
+    if os.getenv("OCR_ENGINE", "paddleocr").lower() == "tesseract":
+        return jsonify({"ready": True, "warming": False, "engine": "tesseract"})
     from paddle_engine import worker_status
     response = jsonify(worker_status())
     response.headers['Cache-Control'] = 'no-store'

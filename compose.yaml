@@ -1,0 +1,27 @@
+services:
+  api:
+    build: .
+    ports:
+      - "127.0.0.1:5000:10000"
+    env_file:
+      - .env.docker
+    environment:
+      ENV: production
+      SQLITE_PATH: /data/sahayak.db
+      UPLOAD_FOLDER: /data/uploads
+      OCR_ENGINE: paddleocr
+      OCR_PRELOAD: "1"
+      OCR_FAST_TEXT_PASS: "1"
+      SESSION_COOKIE_SECURE: "false"
+    volumes:
+      - sahayak_data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:10000/api/health', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
+
+volumes:
+  sahayak_data:

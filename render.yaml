@@ -31,10 +31,12 @@ services:
         sync: false
       - key: CORS_ORIGINS
         sync: false
+      # Render's free instance cannot reliably keep Paddle and the upload pipeline
+      # resident together. The image still includes Paddle for larger instances.
       - key: OCR_ENGINE
-        value: paddleocr
+        value: tesseract
       - key: OCR_PRELOAD
-        value: "1"
+        value: "0"
       - key: OCR_FAST_TEXT_PASS
         value: "1"
       - key: OCR_CPU_THREADS
