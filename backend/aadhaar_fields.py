@@ -98,6 +98,9 @@ def extract_sides(ocr_data):
                 if parsed:
                     candidates['dob'].append(parsed)
                 prior = []
+                inline_name = _holder(row[:dob_label.start()].strip(' :|;-'))
+                if inline_name:
+                    explicit_names.append(inline_name)
                 for before in rows[max(0, idx-3):idx][::-1]:
                     if re.search(ADDRESS_LABEL + r'|[scdw]\s*/\s*o|father|mother|guardian|' + NUMBER, before, re.I):
                         break
@@ -106,7 +109,7 @@ def extract_sides(ocr_data):
                         prior.append(holder)
                 if prior:
                     nearby_names.append(_prefer_latin(prior)[0])
-            named = re.match(r'^' + NAME_LABEL + r'\s*[:：]\s*(.*)$', row, re.I)
+            named = re.match(r'^' + NAME_LABEL + r'(?:\s*[:：]\s*|\s+|$)(.*)$', row, re.I)
             if named:
                 name_text = named[1] or (rows[idx+1] if idx+1 < len(rows) else '')
                 if _holder(name_text):

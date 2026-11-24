@@ -7,7 +7,7 @@ import re
 import unicodedata
 from datetime import date, datetime
 
-OCR_VERSION = "5.4-marksheet-fields"
+OCR_VERSION = "5.6-column-labels"
 FIELDS = ("name", "father_name", "guardian_name", "mother_name", "spouse_name",
           "dob", "gender", "place_of_birth", "address", "pincode", "mobile_number",
           "doc_number", "issue_date", "expiry_date", "issuing_authority",
@@ -196,6 +196,8 @@ def enrich_fields(result, ocr_data, chosen_option=None):
         academic = extract_marksheet_fields(text, chosen_option, ocr_data)
         result.setdefault("doc_meta", {})["core_field_conflicts"] = academic.pop("_conflicts", [])
         doc_type = academic.get("document_type", doc_type)
+    from label_identity import extract_label_identity
+    labelled_identity = extract_label_identity(text, doc_type)
     base_conf = result.get("fieldConfidence", {})
     word_conf = max(0.0, min(1.0, float((ocr_data or {}).get("mean_confidence", 0)) / 100))
     for field in FIELDS:
@@ -204,6 +206,8 @@ def enrich_fields(result, ocr_data, chosen_option=None):
         explicit = labelled(text, LABELS[field]) if field in LABELS else None
         if explicit:
             value, confidence = explicit, min(.92, word_conf or .55)
+        if field in labelled_identity:
+            value, confidence = labelled_identity[field], min(.90, word_conf or .55)
         if field in academic:
             value, confidence = academic[field], min(.90, word_conf or .55)
         if field in transport:
@@ -249,7 +253,7 @@ def enrich_fields(result, ocr_data, chosen_option=None):
         masked = re.search(r"\b[Xx*]{4}\s*[Xx*]{4}\s*\d{4}\b", text)
         if masked and not aadhaar:
             number = {"type": "Aadhaar", "number": re.sub(r"\s+", " ", masked.group()).upper()}
-    if not aadhaar and not academic and not transport and (not number or re.search(r"certificate|ration|bank|bill|agreement", doc_type, re.I)):
+    if not labelled_identity and not aadhaar and not academic and not transport and (not number or re.search(r"certificate|ration|bank|bill|agreement", doc_type, re.I)):
         label = r"(?:birth\s+registration|registration|certificate|document|account|ration\s+card|consumer)(?:\s+(?:number|no\.?))"
         candidate = labelled(text, label)
         if candidate and re.fullmatch(r"[A-Z0-9/.-]{3,35}", candidate.strip(), re.I):
