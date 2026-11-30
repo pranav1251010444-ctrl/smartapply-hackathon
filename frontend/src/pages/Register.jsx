@@ -75,7 +75,7 @@ function Register() {
       {/* Main Card */}
       <div className="relative z-10 bg-white dark:bg-gray-800 shadow-xl rounded-2xl p-8 w-full max-w-md border border-gray-100 dark:border-gray-700">
         <h1 className="text-3xl font-bold text-brand-700 dark:text-brand-400 mb-2 text-center">Create an Account</h1>
-        <p className="text-gray-500 dark:text-gray-400 text-center mb-6 text-sm">Join SmartApply today</p>
+        <p className="text-gray-500 dark:text-gray-400 text-center mb-6 text-sm">Join Sahayak today</p>
 
         {error && (
           <div className="bg-red-50 text-red-600 p-3 rounded-lg text-sm mb-4 border border-red-200">

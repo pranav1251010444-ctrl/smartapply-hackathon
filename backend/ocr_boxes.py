@@ -320,6 +320,32 @@ def ocr_image_with_best_variant(img, lang=None):
 # PyMuPDF PDF Text & Box Extraction
 # --------------------------------------------------------------------------- #
 
+def _has_body_text(page, words):
+    """Distinguish a readable text layer from a footer around a scanned document."""
+    if len(words) < 5:
+        # A passport's machine-readable zone can be the whole text layer.
+        return any(re.fullmatch(r"P<[A-Z<]{42}", w[4]) for w in words) and any(
+            re.fullmatch(r"[A-Z0-9<]{44}", w[4]) and w[4][9].isdigit() for w in words)
+    bounds = fitz.Rect(0, 0, page.cropbox.width, page.cropbox.height)
+    page_area = bounds.get_area()
+    large_images = [fitz.Rect(image["bbox"]) & bounds for image in page.get_image_info()]
+    large_images = [box for box in large_images if box.get_area() >= .35 * page_area]
+    if not large_images:
+        return True
+    lines = {}
+    for word in words:
+        lines.setdefault((word[5], word[6]), []).append(word)
+    footer = re.compile(r"digilocker|digi\s+locker|digitally\s+signed|downloaded\s+(?:on|from)|"
+                        r"verify\s+(?:this|the)\s+document|qr\s+code", re.I)
+    body = [word for group in lines.values() if not footer.search(" ".join(w[4] for w in group))
+            for word in group if any(ch.isalnum() for ch in word[4])]
+    centers = [fitz.Point((w[0] + w[2]) / 2, (w[1] + w[3]) / 2) for w in body]
+    for box in large_images:
+        if sum(point in box for point in centers) < 4 and (len(body) < 12 or box.get_area() >= .65 * page_area):
+            return False
+    return True
+
+
 def extract_pdf_with_boxes(file_path, password=None, chosen_option=None):
     """Read embedded text per page; rasterize only pages without usable text."""
     import time
@@ -338,7 +364,7 @@ def extract_pdf_with_boxes(file_path, password=None, chosen_option=None):
             pwords = page.get_text('words')
             # Ignore unusable text layers, but do not OCR good pages just because another page is scanned.
             usable = [w for w in pwords if str(w[4]).strip() and '\ufffd' not in str(w[4])]
-            if len(usable) >= 5:
+            if _has_body_text(page, usable):
                 digital_count += 1
                 groups = {}
                 for x0,y0,x1,y1,text,block,line,word in usable:

@@ -27,3 +27,5 @@ work/
 backend/ocr_fixtures/reports/
 
 .vercel/
+.vercel
+.env*

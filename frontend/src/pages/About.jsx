@@ -72,7 +72,7 @@ export default function About() {
           </p>
 
           <Link
-            to="/#explore-services"
+            to="/services"
             className="mt-8 inline-flex min-h-12 items-center justify-center gap-3 rounded-xl bg-[#4F46E5] px-7 py-3 text-base font-semibold text-white shadow-sm transition-colors hover:bg-[#4338CA] focus-visible:outline-3 focus-visible:outline-offset-4 focus-visible:outline-[#4F46E5]"
           >
             {t("about_new_button")}

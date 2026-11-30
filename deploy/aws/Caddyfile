@@ -1,0 +1,4 @@
+sahayak.54.79.160.196.sslip.io {
+    reverse_proxy api:10000
+    header X-Content-Type-Options nosniff
+}

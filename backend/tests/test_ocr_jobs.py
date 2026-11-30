@@ -79,7 +79,7 @@ def test_upload_returns_job_before_ocr_finishes_and_result_is_private(tmp_path,m
             assert wait_done(jobs,job_id,987654)['status']=='completed'
             response=client.get('/api/ocr/jobs/'+job_id)
             assert response.get_json()['result']['extracted']['dob']=='2002-08-19'
-            assert response.headers['Cache-Control']=='no-store'
+            assert response.cache_control.no_store
         assert not list(tmp_path.rglob('tmp_*'))
     finally:
         gate.set(); jobs.executor.shutdown(wait=True)

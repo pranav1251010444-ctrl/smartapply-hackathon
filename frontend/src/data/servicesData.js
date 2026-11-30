@@ -1,5 +1,6 @@
 export const categories = [
   {
+    id: "identity-civil",
     title: "Identity & Civil Documents",
     icon: "🪪",
     services: [
@@ -12,6 +13,7 @@ export const categories = [
     ],
   },
   {
+    id: "licenses-transport",
     title: "Licenses & Transport",
     icon: "🚗",
     services: [
@@ -22,6 +24,7 @@ export const categories = [
     ],
   },
   {
+    id: "exam-forms",
     title: "Government Exam Forms",
     icon: "📝",
     services: [
@@ -32,6 +35,7 @@ export const categories = [
     ],
   },
   {
+    id: "govt-schemes",
     title: "Government Schemes",
     icon: "🏛️",
     services: [

@@ -147,6 +147,7 @@ function Header() {
                     </p>
                   </div>
 
+                  {user?.is_admin && <Link to="/admin" className="block px-4 py-2 text-sm font-semibold text-indigo-600">Admin dashboard</Link>}
                   <Link
                     to="/my-documents"
                     onClick={() => setUserMenuOpen(false)}
@@ -201,7 +202,7 @@ function Header() {
           {t("nav_home")}
         </NavLink>
         <NavLink
-         to="/#explore-services"
+          to="/services"
           className={({ isActive }) =>
             `text-base font-bold transition ${
               isActive

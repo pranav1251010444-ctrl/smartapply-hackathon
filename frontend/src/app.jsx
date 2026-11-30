@@ -31,8 +31,10 @@ import { useServices } from "./hooks/useServices";
 import "./components/HomePolish.css";
 
 // Existing pages
+import Admin from "./pages/Admin";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
+import Services from "./pages/Services";
 import Checklist from "./pages/Checklist";
 import About from "./pages/About";
 import MyDocuments from "./pages/MyDocuments";
@@ -96,9 +98,15 @@ function AppShell() {
 
   const isHome = location.pathname === "/";
 
-  // Scroll to Explore Services when clicking
-  // Services in the navigation bar.
   useEffect(() => {
+    if (location.pathname === "/services") {
+      const frame = requestAnimationFrame(() => {
+        const category = document.getElementById(location.hash.slice(1));
+        if (category) category.scrollIntoView({ block: "start" });
+        else window.scrollTo(0, 0);
+      });
+      return () => cancelAnimationFrame(frame);
+    }
     if (
       location.pathname !== "/" ||
       location.hash !== "#explore-services"
@@ -138,6 +146,7 @@ function AppShell() {
             Free demo: use synthetic sample documents only. Accounts and uploads reset when the server restarts. First access and OCR may be slow while the server starts.
           </div>}
           <Routes>
+            <Route path="/admin" element={<Admin />} />
 
             <Route
               path="/"
@@ -154,16 +163,9 @@ function AppShell() {
               element={<Register />}
             />
 
-            {/* Services now opens homepage */}
-
             <Route
               path="/services"
-              element={
-                <Navigate
-                  to="/#explore-services"
-                  replace
-                />
-              }
+              element={<Services />}
             />
 
             <Route
@@ -217,6 +219,7 @@ function AppShell() {
               <p className="mt-2 text-sm leading-6 text-slate-300">
                 {t("home_footer_disclaimer")}
               </p>
+              <p className="mt-3 text-sm leading-6 text-slate-300">{t("footer_privacy_text")}</p>
             </div>
 
             {/* Privacy and policies */}

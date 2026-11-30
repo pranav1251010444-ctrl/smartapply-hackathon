@@ -156,6 +156,7 @@ def generate_dataset(output_dir=None, count_per_type=10):
             # Build text lines depending on doc_type
             lines = []
             doc_num = None
+            certificate_number = ""
 
             if doc_type == "Aadhaar Card":
                 doc_num = make_invalid_aadhaar(rng)
@@ -181,12 +182,13 @@ def generate_dataset(output_dir=None, count_per_type=10):
                     (f"Permanent Account Number: {doc_num}", 13, 50, 225),
                 ]
             elif doc_type == "10th Marksheet":
-                doc_num = f"SYN{rng.randint(10000000, 99999999)}"
+                certificate_number = f"SYN{rng.randint(10000000, 99999999)}"
+                doc_num = str(rng.randint(1000000, 9999999))
                 lines = [
                     ("CENTRAL BOARD OF SECONDARY EDUCATION", 14, 50, 60),
                     ("SECONDARY SCHOOL EXAMINATION (CLASS X)", 11, 50, 85),
                     (f"Candidate Name: {full_name}", 12, 50, 120),
-                    (f"Roll No: {rng.randint(1000000, 9999999)}", 11, 50, 140),
+                    (f"Roll No: {doc_num}", 11, 50, 140),
                     (f"Date of Birth: {dob_str}", 11, 50, 160),
                     (f"Mother's Name: {mother_name}", 11, 50, 180),
                     (f"Father's Name: {father_name}", 11, 50, 200),
@@ -194,7 +196,7 @@ def generate_dataset(output_dir=None, count_per_type=10):
                     ("101 English: 085 | 002 Hindi: 088 | 041 Mathematics: 092", 10, 50, 250),
                     ("086 Science: 089 | 087 Social Science: 091", 10, 50, 270),
                     ("Result: PASSED", 11, 50, 295),
-                    (f"Certificate No: {doc_num}", 10, 50, 320),
+                    (f"Certificate No: {certificate_number}", 10, 50, 320),
                 ]
             elif doc_type == "Passport":
                 doc_num = f"Z{rng.randint(1000000, 9999999)}"
@@ -273,12 +275,15 @@ def generate_dataset(output_dir=None, count_per_type=10):
                 "dob": dob_iso,
                 "address": addr_str if doc_type in ("Aadhaar Card", "Passport", "Voter ID", "Driving Licence") else "",
                 "doc_number": doc_num,
-                "father_name": father_name if doc_type in ("PAN Card", "10th Marksheet", "Passport", "Voter ID", "Driving Licence") else "",
+                "father_name": father_name if doc_type in ("PAN Card", "10th Marksheet", "Passport", "Voter ID") else "",
                 "mother_name": mother_name if doc_type in ("10th Marksheet", "Passport") else "",
+                "guardian_name": father_name if doc_type == "Driving Licence" else "",
+                "certificate_number": certificate_number,
             })
 
     labels_csv_path = os.path.join(output_dir, "labels.csv")
-    fieldnames = ["file", "doc_type", "name", "dob", "address", "doc_number", "father_name", "mother_name"]
+    fieldnames = ["file", "doc_type", "name", "dob", "address", "doc_number", "father_name",
+                  "mother_name", "guardian_name", "certificate_number"]
     with open(labels_csv_path, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()

@@ -80,6 +80,8 @@ limiter = Limiter(
 )
 
 db.init_db()
+from admin_dashboard import install as install_admin, is_owner
+install_admin(app)
 
 # Regex validators
 EMAIL_REGEX = re.compile(r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$")
@@ -1063,6 +1065,7 @@ def login():
         "full_name": user["full_name"],
         "email": user["email"],
         "preferred_language": user["preferred_language"],
+        "is_admin": is_owner(user["id"]),
     }
     return jsonify({"message": "Login successful", "user": user_data}), 200
 
@@ -1089,7 +1092,8 @@ def get_me():
         "id": user["id"],
         "full_name": user["full_name"],
         "email": user["email"],
-        "preferred_language": user["preferred_language"]
+        "preferred_language": user["preferred_language"],
+        "is_admin": is_owner(user["id"])
     }}), 200
 
 

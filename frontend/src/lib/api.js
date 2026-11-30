@@ -431,3 +431,5 @@ export function fetchReviewedIds(service,variant='adult') {
   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({variant,confirmed:true})
  });
 }
+
+export function fetchAdminUsers(page = 1) { return request(`${API_BASE}/api/admin/users?page=${page}`); }

@@ -584,6 +584,7 @@ function RequirementRow({ serviceName, sessionId, variant, reqData, onUploaded, 
         {(lastOcr?.doc_meta?.aadhaar_review_reasons || reqData.aadhaarReviewReasons || []).map((reason) => (
           <p key={reason} role="status" className="text-sm text-amber-700 dark:text-amber-300">{reason}</p>
         ))}
+        <p className="text-xs leading-5 text-gray-600 dark:text-gray-300">{t("footer_privacy_text")}</p>
         <div className="flex items-center gap-2 flex-wrap">
           <label className="cursor-pointer inline-block text-sm font-medium text-white bg-brand-600 hover:bg-brand-700 rounded px-4 py-2 transition shadow-sm">
             {uploading || rescanning ? ocrProgress : reqData.uploaded ? t("replace_file") : t("upload_file")}

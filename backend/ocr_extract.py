@@ -940,6 +940,10 @@ def detect_document_type(text):
     """Infers document category from keywords, issuers, and structural patterns."""
     if not text:
         return None
+    from document_fields import identity_title
+    title = identity_title(text)
+    if title:
+        return title
     tl = text.lower()
 
     if any(k in tl for k in ["income tax department", "permanent account number"]) or re.search(r"\b[A-Z]{5}[0-9]{4}[A-Z]\b", text):

@@ -2,24 +2,21 @@
 import re
 from collections import defaultdict
 
-NAME_LABEL = r"(?:name|नाम|नाव)"
-DOB_LABEL = r"(?:D\.?\s*O\.?\s*B\.?|date\s*of\s*birth|जन्म\s*(?:तिथि|तारीख|दिनांक)|जन्मतारीख|year\s*of\s*birth|YOB)"
-ADDRESS_LABEL = r"(?:Address|पत्ता|पता)"
-NUMBER = r"(?<![\dA-Z])(?:[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}|[Xx*]{4}[ -]?[Xx*]{4}[ -]?\d{4})(?!\d)"
+NAME_LABEL = r"(?:name\s+of\s+(?:the\s+)?aadhaar\s+(?:card\s+)?holder|(?:aadhaar\s+holder|resident)(?:['’]s)?\s+name|name|नाम|नाव)"
+NAME_HEADING = NAME_LABEL + r"(?:\s*[/|]\s*" + NAME_LABEL + r")?"
+DOB_LABEL = r"(?<![A-Za-z0-9])(?:D\.?\s*[O0]\.?\s*B\.?|date\s*of\s*birth|जन्म\s*(?:तिथि|तारीख|दिनांक)|जन्मतारीख|year\s*of\s*birth|Y[O0]B)(?![A-Za-z])"
+ADDRESS_WORD = r"(?:Address|पत्ता|पता)"
+ADDRESS_LABEL = ADDRESS_WORD + r"(?:\s*/\s*" + ADDRESS_WORD + r")?"
+NUMBER = r"(?<![\dA-Za-z])(?:[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}|[Xx*•×]{4}[ -]?[Xx*•×]{4}[ -]?\d{4})(?![\dA-Za-z])"
+VIRTUAL_NUMBER = re.compile(r"(?<!\d)\d{4}(?:[ -]?\d{4}){3}(?!\d)")
+REFERENCE = r"(?:\bVID\b|\bvirtual\s+ID\b|enrol(?:l)?ment(?:\s+(?:ID|no\.?|number))?|(?:download|document|transaction|reference)\s+(?:reference|ID|no\.?|number))"
 STOP = r"\b(?:VID|UIDAI|www|help|1947|download|issue|DOB|name|Aadhaar|Government|Unique|enrolment|enrollment)\b|" + NUMBER
 
 
 def _visual_rows(words):
     """Rejoin separate PDF spans on one baseline, preserving visual reading order."""
-    rows = []
-    for word in sorted(words, key=lambda w: ((w['bbox'][1] + w['bbox'][3]) / 2, w['bbox'][0])):
-        box = word['bbox']
-        middle, height = (box[1] + box[3]) / 2, box[3] - box[1]
-        if rows and abs(middle - rows[-1][0]) <= max(.003, min(height, rows[-1][1]) * .55):
-            rows[-1][2].append(word)
-        else:
-            rows.append((middle, height, [word]))
-    return [' '.join(w['text'] for w in sorted(row[2], key=lambda w: w['bbox'][0])) for row in rows]
+    from field_columns import visual_rows
+    return visual_rows(words)
 
 
 def _regions(ocr_data):
@@ -66,7 +63,18 @@ def _regions(ocr_data):
 
 def _holder(value):
     from document_fields import person
-    name = person(re.sub(r'^' + NAME_LABEL + r'(?:\s*[:：]\s*|\s+)', '', value, flags=re.I))
+    value = re.sub(r'^' + NAME_HEADING + r'(?:\s*[:：]\s*|\s+)', '', value, flags=re.I)
+    # Bilingual cards can place both spellings on one line. Preserve exactly the
+    # English spelling that was read, without transliterating or repairing a name.
+    parts = re.split(r'\s*[/|]\s*', value)
+    if len(parts) == 2 and any(re.fullmatch(r'[\u0900-\u097f .’-]+', part) for part in parts):
+        latin = [part for part in parts if re.fullmatch(r"[A-Za-z .’'-]+", part)]
+        if len(latin) == 1:
+            value = latin[0]
+    name = person(value)
+    if name and (name.casefold() in {'to', 'english', 'details'} or
+                 re.search(r'\b(?:father|mother|guardian|husband|care\s+of|son\s+of|daughter\s+of)\b', name, re.I)):
+        return None
     if name and not re.search(r'\b(?:government|india|authority|identification|aadhaar|uidai|download|enrol|issued|signature|male|female|gender|proof|citizenship|information|verify)\b', name, re.I):
         return name
     return None
@@ -90,9 +98,10 @@ def extract_sides(ocr_data):
                 # Keep the value after the last label in bilingual DOB headings.
                 labels = list(re.finditer(DOB_LABEL, row, re.I))
                 date_text = row[labels[-1].end():].lstrip(' :：/-')
+                date_text = re.sub(r"^\(dd\s*[-/]\s*mm\s*[-/]\s*yyyy\)\s*[:：-]?\s*", "", date_text, flags=re.I)
                 if not date_text and idx+1 < len(rows):
                     date_text = rows[idx+1]
-                match = re.match(r'(\d{1,4}\s*[/\.\-]\s*\d{1,2}\s*[/\.\-]\s*\d{2,4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}|(?:19|20)\d{2})\b', date_text)
+                match = re.match(r'(\d{1,4}\s*[/\.\-]\s*(?:\d{1,2}|[A-Za-z]{3,9})\s*[/\.\-]\s*\d{2,4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}|(?:19|20)\d{2})\b', date_text)
                 date_value = re.sub(r'\s*([/.\-])\s*', r'\1', match[1]) if match else None
                 parsed = strict_date(date_value, allow_year=True) if date_value else None
                 if parsed:
@@ -109,7 +118,7 @@ def extract_sides(ocr_data):
                         prior.append(holder)
                 if prior:
                     nearby_names.append(_prefer_latin(prior)[0])
-            named = re.match(r'^' + NAME_LABEL + r'(?:\s*[:：]\s*|\s+|$)(.*)$', row, re.I)
+            named = re.match(r'^' + NAME_HEADING + r'(?:\s*[:：]\s*|\s+|$)(.*)$', row, re.I)
             if named:
                 name_text = named[1] or (rows[idx+1] if idx+1 < len(rows) else '')
                 if _holder(name_text):
@@ -136,8 +145,16 @@ def extract_sides(ocr_data):
                     candidates['pincode'].append(pin[1])
                 if len(address.split()) >= 3:
                     candidates['address'].append(address)
-            if not re.search(r'\bVID\b|enrol', row, re.I):
-                numbers.extend(re.sub(r'[ -]', '', match[0]).upper().replace('*', 'X') for match in re.finditer(NUMBER, row))
+            previous = rows[idx - 1].strip(" :：-") if idx else ""
+            if not re.fullmatch(REFERENCE, previous, re.I) or re.search(r"aadhaar", row, re.I):
+                # A VID can be on a separate line, or printed beside the Aadhaar.
+                # Remove its entire 16-digit span before matching any 12 digits.
+                visible = VIRTUAL_NUMBER.sub(" ", row)
+                for match in re.finditer(NUMBER, visible):
+                    if re.search(REFERENCE + r"\s*[:：-]?\s*$", visible[:match.start()], re.I):
+                        continue
+                    compact = re.sub(r"[ -]", "", match[0]).upper()
+                    numbers.append(re.sub(r"[*•×]", "X", compact))
         candidates['name'].extend(explicit_names or nearby_names)
 
     unique = set(numbers)

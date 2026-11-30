@@ -77,6 +77,8 @@ class TestPhase3EvalHarness(unittest.TestCase):
 
         ok_dob2, _ = run_eval.evaluate_dob("1995", "1995-04-12")
         self.assertTrue(ok_dob2)
+        self.assertFalse(run_eval.evaluate_dob("1995-04-12", "1995-12-04")[0])
+        self.assertFalse(run_eval.evaluate_dob("1995-04-12", "1995")[0])
 
         # Address matching
         addr_a = "Flat 101, Lake View, FC Road, Pune 411005"

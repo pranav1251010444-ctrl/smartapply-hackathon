@@ -69,7 +69,7 @@ export default function ExploreServices({
           </div>
 
           <Link
-            to="/?category=all#selected-services"
+            to="/services"
             className="sh-view-all"
           >
             {t("home_view_all")}

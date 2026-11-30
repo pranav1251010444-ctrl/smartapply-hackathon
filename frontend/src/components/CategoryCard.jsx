@@ -1,28 +1,11 @@
 
 import { Link } from "react-router-dom";
-import {
-  IdCard,
-  Car,
-  FileText,
-  Landmark,
-  ArrowRight,
-} from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
-
-const CATEGORY_DESIGN = {
-  "identity-civil": { Icon: IdCard, tone: "blue" },
-  "licenses-transport": { Icon: Car, tone: "orange" },
-  "exam-forms": { Icon: FileText, tone: "green" },
-  "govt-schemes": { Icon: Landmark, tone: "violet" },
-};
+import CategoryIcon from "./CategoryIcon";
 
 export default function CategoryCard({ category }) {
   const { t } = useTranslation();
-
-  const { Icon, tone } = CATEGORY_DESIGN[category.id] || {
-    Icon: FileText,
-    tone: "blue",
-  };
 
   const count = category.services?.length ?? 0;
 
@@ -32,9 +15,7 @@ export default function CategoryCard({ category }) {
       className="sh-category-card"
       aria-label={`${t(category.title)}, ${count} ${t("home_services")}`}
     >
-      <span className={`sh-category-icon sh-tone-${tone}`}>
-        <Icon size={25} strokeWidth={1.8} aria-hidden="true" />
-      </span>
+      <CategoryIcon id={category.id} className="sh-category-icon" />
 
       <h3>{t(category.title)}</h3>
 

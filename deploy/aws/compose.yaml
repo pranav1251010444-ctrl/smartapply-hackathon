@@ -1,0 +1,41 @@
+services:
+  api:
+    build: ../..
+    env_file: /opt/sahayak/runtime.env
+    environment:
+      ENV: production
+      SQLITE_PATH: /data/sahayak.db
+      UPLOAD_FOLDER: /data/uploads
+      OCR_ENGINE: paddleocr
+      OCR_PRELOAD: "1"
+      OCR_FAST_TEXT_PASS: "1"
+      SESSION_COOKIE_SECURE: "true"
+      OCR_CPU_THREADS: "2"
+      OCR_REC_BATCH_SIZE: "1"
+      OCR_MAX_SIDE: "1600"
+      OCR_DET_MAX_SIDE: "960"
+      OCR_LINE_ORIENTATION: "0"
+      OCR_RETRY_BUDGET_SECONDS: "8"
+    volumes:
+      - /opt/sahayak/data:/data
+    restart: unless-stopped
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+  https:
+    image: caddy:2
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - /opt/sahayak/caddy-data:/data
+      - /opt/sahayak/caddy-config:/config
+    restart: unless-stopped
+    depends_on:
+      - api
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"

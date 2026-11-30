@@ -35,6 +35,8 @@ def marksheet_date(value):
         return direct
     words = re.sub(r"[-,]", " ", value.lower())
     words = re.sub(r"\s+", " ", words).strip()
+    words = re.sub(r"^the ", "", words)
+    words = re.sub(r" (?:day of|of) (?=(?:" + month_pattern.lower() + r")\b)", " ", words)
     match = re.fullmatch(r"(.+?)\s+("+month_pattern.lower()+r")\s+(.+)", words)
     if not match:
         return None
@@ -72,6 +74,7 @@ def marksheet_date(value):
 
 def extract_marksheet_fields(text, chosen_option=None, ocr_data=None):
     from document_fields import strict_date, person
+    from field_columns import EMPTY_CELL
     if ocr_data and ocr_data.get('lines'):
         from aadhaar_fields import _visual_rows
         pages = {}
@@ -87,6 +90,7 @@ def extract_marksheet_fields(text, chosen_option=None, ocr_data=None):
     # Inline columns and bilingual labels are common. Stop before the next field.
     for field, pattern in LABELS.items():
         candidates = []
+        unreadable = False
         for match in re.finditer(pattern + r"\s*[:：\-–]?\s*", text, re.I):
             tail = text[match.end():]
             if field == 'name':
@@ -96,10 +100,12 @@ def extract_marksheet_fields(text, chosen_option=None, ocr_data=None):
             line = tail.splitlines()[0] if tail else ""
             boundary = ALL_LABELS.search(line)
             value = (line[:boundary.start()] if boundary else line).strip(" :|;-\t")
+            if value == EMPTY_CELL:
+                unreadable = True
+                continue
             if field in {"name", "father_name", "mother_name"}:
                 value = person(re.split(r"\b(?:has\s+passed|son\s+of|daughter\s+of)\b", value, flags=re.I)[0].strip())
             elif field == "dob":
-                numeric = re.search(r"\b(?:\d{4}\s*[-/.]\s*\d{1,2}\s*[-/.]\s*\d{1,2}|\d{1,2}\s*[-/.]\s*\d{1,2}\s*[-/.]\s*\d{4})\b", value)
                 value = marksheet_date(value)
             elif field.endswith("number") or field == "unique_id":
                 number = re.match(r"[A-Z0-9][A-Z0-9/.-]{2,30}\b", value, re.I)
@@ -114,6 +120,9 @@ def extract_marksheet_fields(text, chosen_option=None, ocr_data=None):
         if len(unique) == 1:
             values[field] = next(iter(unique.values()))
         elif unique:
+            values[field] = None
+            conflicts.append(field)
+        elif unreadable:
             values[field] = None
             conflicts.append(field)
 

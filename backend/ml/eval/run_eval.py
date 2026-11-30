@@ -80,11 +80,11 @@ def mask_address(val):
 def mask_value(field, val):
     if val is None:
         return "None"
-    if field in ("name", "father_name", "mother_name"):
+    if field in ("name", "father_name", "mother_name", "guardian_name"):
         return mask_name(val)
     elif field == "dob":
         return mask_dob(val)
-    elif field == "doc_number":
+    elif field in ("doc_number", "certificate_number"):
         return mask_doc_number(val)
     elif field == "address":
         return mask_address(val)
@@ -143,16 +143,14 @@ def evaluate_dob(gt_dob, pred_dob):
     if not pred_dob:
         return False, 0.0
 
-    norm_gt = ocr_extract.normalize_dob_string(gt_dob)
-    norm_pred = ocr_extract.normalize_dob_string(pred_dob)
+    from document_fields import strict_date
+    norm_gt = strict_date(gt_dob, allow_year=True)
+    norm_pred = strict_date(pred_dob, allow_year=True)
 
     if norm_gt and norm_pred and norm_gt == norm_pred:
         return True, 1.0
 
-    # Year-only comparison
-    y_gt = re.search(r"\b(19\d{2}|20\d{2})\b", str(gt_dob))
-    y_pred = re.search(r"\b(19\d{2}|20\d{2})\b", str(pred_dob))
-    if y_gt and y_pred and y_gt.group(1) == y_pred.group(1):
+    if norm_gt and len(norm_gt) == 4 and norm_pred and norm_pred[:4] == norm_gt:
         return True, 0.90
 
     return False, 0.0
@@ -244,7 +242,10 @@ def run_evaluation(data_dir=None, labels_file=None, report_path=None, synth_fall
         print("[ERROR] No records found in labels file.")
         return {}
 
-    eval_fields = ["name", "dob", "address", "doc_number", "father_name", "mother_name"]
+    scorers = {"name": evaluate_name, "dob": evaluate_dob, "address": evaluate_address,
+               "doc_number": evaluate_doc_number, "father_name": evaluate_name, "mother_name": evaluate_name,
+               "guardian_name": evaluate_name, "certificate_number": evaluate_doc_number}
+    eval_fields = tuple(scorers)
 
     # Results by document type
     results_by_type = {}
@@ -264,114 +265,35 @@ def run_evaluation(data_dir=None, labels_file=None, report_path=None, synth_fall
 
         results_by_type[doc_type]["count"] += 1
 
-        if not os.path.exists(file_path):
-            print(f"[WARN] File not found: {file_path}")
-            continue
+        extracted = {}
+        if os.path.exists(file_path):
+            extracted = ocr_extract.extract_fields(file_path, filename, doc_type)
 
-        # Run CURRENT extractor
-        extracted = ocr_extract.extract_fields(file_path, filename)
-
-        # Field evaluation
-        # 1. Name
-        gt_name = r.get("name", "").strip()
-        if gt_name:
-            results_by_type[doc_type]["fields"]["name"]["total"] += 1
-            overall_stats["name"]["total"] += 1
-            ok, sim = evaluate_name(gt_name, extracted.get("name"))
-            if ok:
-                results_by_type[doc_type]["fields"]["name"]["correct"] += 1
-                overall_stats["name"]["correct"] += 1
+        for field, compare in scorers.items():
+            truth = (r.get(field) or "").strip()
+            if not truth:
+                continue
+            prediction = extracted.get(field)
+            if field == "doc_number" and doc_type == "Aadhaar Card" and re.fullmatch(r"(?:\d[ -]?){12}", truth):
+                # Check every printed digit in memory AND the masked public representation.
+                # Two identities with the same last four digits must still score differently.
+                from aadhaar_fields import extract_sides
+                from document_fields import mask_aadhaar
+                internal = extract_sides({"text": extracted.get("raw_text", ""), "lines": extracted.get("lines", [])})
+                full_ok, _ = compare(truth, internal.get("doc_number"))
+                masked_ok, _ = compare(mask_aadhaar(truth), prediction)
+                ok = full_ok and masked_ok
+                score = float(ok)
             else:
+                ok, score = compare(truth, prediction)
+            for stats in (results_by_type[doc_type]["fields"][field], overall_stats[field]):
+                stats["total"] += 1
+                stats["correct"] += int(ok)
+            if not ok:
                 worst_failures.append({
-                    "doc_type": doc_type, "file": filename, "field": "name",
-                    "ground_truth": mask_name(gt_name),
-                    "predicted": mask_name(extracted.get("name")),
-                    "score": sim,
-                })
-
-        # 2. DOB
-        gt_dob = r.get("dob", "").strip()
-        if gt_dob:
-            results_by_type[doc_type]["fields"]["dob"]["total"] += 1
-            overall_stats["dob"]["total"] += 1
-            ok, sim = evaluate_dob(gt_dob, extracted.get("dob"))
-            if ok:
-                results_by_type[doc_type]["fields"]["dob"]["correct"] += 1
-                overall_stats["dob"]["correct"] += 1
-            else:
-                worst_failures.append({
-                    "doc_type": doc_type, "file": filename, "field": "dob",
-                    "ground_truth": mask_dob(gt_dob),
-                    "predicted": mask_dob(extracted.get("dob")),
-                    "score": sim,
-                })
-
-        # 3. Address
-        gt_addr = r.get("address", "").strip()
-        if gt_addr:
-            results_by_type[doc_type]["fields"]["address"]["total"] += 1
-            overall_stats["address"]["total"] += 1
-            ok, sim = evaluate_address(gt_addr, extracted.get("address"))
-            if ok:
-                results_by_type[doc_type]["fields"]["address"]["correct"] += 1
-                overall_stats["address"]["correct"] += 1
-            else:
-                worst_failures.append({
-                    "doc_type": doc_type, "file": filename, "field": "address",
-                    "ground_truth": mask_address(gt_addr),
-                    "predicted": mask_address(extracted.get("address")),
-                    "score": sim,
-                })
-
-        # 4. Document Number
-        gt_num = r.get("doc_number", "").strip()
-        if gt_num:
-            results_by_type[doc_type]["fields"]["doc_number"]["total"] += 1
-            overall_stats["doc_number"]["total"] += 1
-            ok, sim = evaluate_doc_number(gt_num, extracted.get("doc_number"))
-            if ok:
-                results_by_type[doc_type]["fields"]["doc_number"]["correct"] += 1
-                overall_stats["doc_number"]["correct"] += 1
-            else:
-                worst_failures.append({
-                    "doc_type": doc_type, "file": filename, "field": "doc_number",
-                    "ground_truth": mask_doc_number(gt_num),
-                    "predicted": mask_doc_number(extracted.get("doc_number")),
-                    "score": sim,
-                })
-
-        # 5. Father Name
-        gt_fname = r.get("father_name", "").strip()
-        if gt_fname:
-            results_by_type[doc_type]["fields"]["father_name"]["total"] += 1
-            overall_stats["father_name"]["total"] += 1
-            ok, sim = evaluate_name(gt_fname, extracted.get("father_name"))
-            if ok:
-                results_by_type[doc_type]["fields"]["father_name"]["correct"] += 1
-                overall_stats["father_name"]["correct"] += 1
-            else:
-                worst_failures.append({
-                    "doc_type": doc_type, "file": filename, "field": "father_name",
-                    "ground_truth": mask_name(gt_fname),
-                    "predicted": mask_name(extracted.get("father_name")),
-                    "score": sim,
-                })
-
-        # 6. Mother Name
-        gt_mname = r.get("mother_name", "").strip()
-        if gt_mname:
-            results_by_type[doc_type]["fields"]["mother_name"]["total"] += 1
-            overall_stats["mother_name"]["total"] += 1
-            ok, sim = evaluate_name(gt_mname, extracted.get("mother_name"))
-            if ok:
-                results_by_type[doc_type]["fields"]["mother_name"]["correct"] += 1
-                overall_stats["mother_name"]["correct"] += 1
-            else:
-                worst_failures.append({
-                    "doc_type": doc_type, "file": filename, "field": "mother_name",
-                    "ground_truth": mask_name(gt_mname),
-                    "predicted": mask_name(extracted.get("mother_name")),
-                    "score": sim,
+                    "doc_type": doc_type, "file": filename, "field": field,
+                    "ground_truth": mask_value(field, truth), "predicted": mask_value(field, prediction),
+                    "score": score,
                 })
 
     # Compute percentage tables

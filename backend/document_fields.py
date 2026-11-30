@@ -7,7 +7,7 @@ import re
 import unicodedata
 from datetime import date, datetime
 
-OCR_VERSION = "5.6-column-labels"
+OCR_VERSION = "5.8-issued-pdf"
 FIELDS = ("name", "father_name", "guardian_name", "mother_name", "spouse_name",
           "dob", "gender", "place_of_birth", "address", "pincode", "mobile_number",
           "doc_number", "issue_date", "expiry_date", "issuing_authority",
@@ -54,10 +54,27 @@ def normalize_digits(text):
     return "".join(str(unicodedata.digit(c)) if c.isdigit() else c for c in str(text))
 
 
+def identity_title(text):
+    """An identity document title takes precedence over incidental footer references."""
+    titles = {
+        "PAN Card": r"(?:e[ -]?pan(?:\s+card)?|pan\s+(?:card|verification\s+record)|permanent\s+account\s+number\s+card)",
+        "Passport": r"(?:passport(?:\s+details)?|passport\s*/\s*republic\s+of\s+india)",
+        "Aadhaar Card": r"(?:e[ -]?aadhaar|aadhaar\s+card|unique\s+identification\s+authority\s+of\s+india)",
+    }
+    for line in text.splitlines()[:12]:
+        for kind, title in titles.items():
+            if re.fullmatch(title, line.strip(), re.I):
+                return kind
+    return None
+
+
 def strict_date(value, allow_year=False):
     """No date swapping or invalid-date-to-year fallback."""
     s = normalize_digits(value).strip()
     s = re.sub(r"(?<=\d)\s*([/.-])\s*(?=\d)", r"\1", s)
+    named = re.fullmatch(r"(\d{1,2})\s*[-/.]\s*([A-Za-z]{3,9})\s*[-/.]\s*(\d{4})", s)
+    if named:
+        s = " ".join(named.groups())
     if allow_year and re.fullmatch(r"(?:19|20)\d{2}", s):
         return s if int(s) <= date.today().year else None
     for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%Y/%m/%d", "%Y.%m.%d", "%d %B %Y", "%d %b %Y"):
@@ -117,14 +134,21 @@ def mrz_check(value, digit):
     return sum(n(c) * (7, 3, 1)[i % 3] for i, c in enumerate(value)) % 10 == int(digit)
 
 
-def passport_mrz(text):
-    """TD3 MRZ: number, birth, expiry, personal and composite check digits."""
-    lines = [re.sub(r"\s", "", l).upper() for l in text.splitlines()]
-    for i, line in enumerate(lines[:-1]):
-        if len(line) != 44 or not line.startswith("P<"):
+def _passport_zones(text):
+    """Rejoin complete TD3 records split into spans by a PDF reader."""
+    lines = [re.sub(r"\s", "", line).upper() for line in text.splitlines() if line.strip()]
+    for i, first in enumerate(lines):
+        if not first.startswith("P<"):
             continue
-        second = lines[i + 1]
-        if len(second) != 44 or not re.fullmatch(r"[A-Z0-9<]{44}", second):
+        record = first
+        for part in lines[i+1:i+5]:
+            if len(record) >= 88 or part.startswith("P<") or not re.fullmatch(r"[A-Z0-9<]+", part):
+                break
+            record += part
+        line, second = record[:44], record[44:]
+        if not re.fullmatch(r"P<[A-Z]{3}[A-Z<]{39}", line) or "<<" not in line[5:]:
+            continue
+        if not re.fullmatch(r"[A-Z0-9<]{9}\d[A-Z<]{3}\d{7}[MFX<]\d{7}[A-Z0-9<]{15}\d", second):
             continue
         checks = {"doc_number": mrz_check(second[:9], second[9]),
                   "dob": mrz_check(second[13:19], second[19]),
@@ -137,12 +161,53 @@ def passport_mrz(text):
                   "gender": {"M": "Male", "F": "Female"}.get(second[20]), "checks": checks}
         for field, raw in (("dob", second[13:19]), ("expiry_date", second[21:27])):
             if raw.isdigit():
-                yy = int(raw[:2]); year = 2000 + yy
-                if field == "dob" and year > date.today().year:
+                year = 2000 + int(raw[:2])
+                today = date.today()
+                if field == "dob" and (year, int(raw[2:4]), int(raw[4:])) > (today.year, today.month, today.day):
                     year -= 100
                 result[field] = strict_date(f"{year:04d}-{raw[2:4]}-{raw[4:6]}")
-        return result
-    return None
+        yield result
+
+
+def passport_mrz(text):
+    return next(_passport_zones(text), None)
+
+
+def _apply_passport_zones(fields, pages, meta):
+    zones = [z for page in pages for z in _passport_zones(page)]
+    if not zones:
+        return
+    checked = [z for z in zones if all(z["checks"].values())]
+    zone = next(iter(checked), zones[0])
+    meta["mrz_checks"] = zone["checks"]
+    conflicts = set(meta.get("core_field_conflicts", []))
+    numbers = {z["doc_number"]["number"] for z in checked}
+    printed = fields["doc_number"]["value"]
+    if printed:
+        numbers.add(printed["number"])
+    if len(numbers) > 1 or "doc_number" in conflicts:
+        conflicts.update(("name", "dob", "gender", "doc_number", "expiry_date"))
+    for field in ("name", "dob", "gender", "doc_number", "expiry_date"):
+        entry = fields[field]
+        value = zone.get(field)
+        if field in ("dob", "expiry_date") and checked:
+            # The printed century resolves the two-digit year in the MRZ.
+            dates = {z[field][2:] for z in checked if z.get(field)}
+            if entry["value"]:
+                dates.add(entry["value"][2:])
+            if len(dates) > 1:
+                conflicts.add(field)
+        if field in conflicts:
+            entry.update(value=None, confidence=0., needs_review=True)
+        elif not checked:
+            entry.update(confidence=min(.4, entry["confidence"]), needs_review=True)
+        elif value and not entry["value"]:
+            protected = field in ("doc_number", "dob", "expiry_date")
+            entry.update(value=value, confidence=.94 if protected else .75, needs_review=not protected)
+            if field == "doc_number":
+                entry["validation"] = "MRZ document and composite checks passed"
+    if conflicts:
+        meta["core_field_conflicts"] = sorted(conflicts)
 
 
 def validate_number(value, doc_type, name=None):
@@ -175,9 +240,17 @@ def validate_number(value, doc_type, name=None):
 
 
 def enrich_fields(result, ocr_data, chosen_option=None):
+    from field_columns import column_text, EMPTY_CELL
     text = normalize_digits((ocr_data or {}).get("text") or result.get("raw_text", ""))
-    detected = next((label for label, pat in TYPE_PATTERNS if re.search(pat, text, re.I)), None)
+    title = identity_title(text)
+    detected = title or next((label for label, pat in TYPE_PATTERNS if re.search(pat, text, re.I)), None)
     doc_type = detected or chosen_option or result.get("detectedType") or "Unknown"
+    # Aadhaar reconciles its front and back separately. Project its columns only
+    # inside each side. Marksheets already reconstruct rows page by page.
+    if ocr_data and not re.search(r"aadhaar|marksheet", doc_type, re.I):
+        projected = column_text(ocr_data)
+        if projected:
+            text = normalize_digits(projected)
     fields = {}
     transport = {}
     if re.search(r"driving|learner|learning", doc_type, re.I):
@@ -191,13 +264,27 @@ def enrich_fields(result, ocr_data, chosen_option=None):
         from aadhaar_fields import extract_sides
         aadhaar = extract_sides(ocr_data or {"text": text})
         result.setdefault("doc_meta", {})["aadhaar_review_reasons"] = aadhaar.pop("_review_reasons", [])
-    if re.search(r"marksheet|statement\s+of\s+marks|secondary|\b[sh]\.?s\.?c\.?\b|\b(?:cbse|icse|isc|cisce)\b", text + " " + str(chosen_option or ""), re.I):
+    if not title and re.search(r"marksheet|statement\s+of\s+marks|secondary|\b[sh]\.?s\.?c\.?\b|\b(?:cbse|icse|isc|cisce)\b", text + " " + str(chosen_option or ""), re.I):
         from marksheet_fields import extract_marksheet_fields
         academic = extract_marksheet_fields(text, chosen_option, ocr_data)
         result.setdefault("doc_meta", {})["core_field_conflicts"] = academic.pop("_conflicts", [])
         doc_type = academic.get("document_type", doc_type)
-    from label_identity import extract_label_identity
-    labelled_identity = extract_label_identity(text, doc_type)
+    from label_identity import extract_label_identity, identity_record
+    is_passport = "passport" in doc_type.lower()
+    inferred = set()
+    if is_passport or re.search(r"\bpan\b", doc_type, re.I):
+        by_page = {}
+        for line in (ocr_data or {}).get("lines", []):
+            by_page.setdefault(line.get("page", 1), []).append(line)
+        pages = [text]
+        if len(by_page) > 1:
+            pages = [normalize_digits(column_text({"lines": lines}) or "\n".join(line["text"] for line in lines))
+                     for lines in by_page.values()]
+        labelled_identity, conflicts, inferred = identity_record(pages, is_passport)
+        if conflicts:
+            result.setdefault("doc_meta", {})["core_field_conflicts"] = conflicts
+    else:
+        labelled_identity = extract_label_identity(text, doc_type)
     base_conf = result.get("fieldConfidence", {})
     word_conf = max(0.0, min(1.0, float((ocr_data or {}).get("mean_confidence", 0)) / 100))
     for field in FIELDS:
@@ -207,13 +294,15 @@ def enrich_fields(result, ocr_data, chosen_option=None):
         if explicit:
             value, confidence = explicit, min(.92, word_conf or .55)
         if field in labelled_identity:
-            value, confidence = labelled_identity[field], min(.90, word_conf or .55)
+            value, confidence = labelled_identity[field], min(.75 if field in inferred else .90, word_conf or .55)
         if field in academic:
             value, confidence = academic[field], min(.90, word_conf or .55)
         if field in transport:
             value, confidence = transport[field], min(.85, word_conf or .55)
         if field in aadhaar:
             value, confidence = aadhaar[field], min(.85, word_conf or .55)
+        if isinstance(value, str) and EMPTY_CELL in value:
+            value, confidence = None, 0
         # An issue/result date must never be guessed to be a student's DOB.
         if academic and field == "dob" and not explicit and "dob" not in academic:
             value, confidence = None, 0
@@ -221,6 +310,8 @@ def enrich_fields(result, ocr_data, chosen_option=None):
             value = person(value)
         if field in ("dob", "issue_date", "expiry_date"):
             value = strict_date(value, allow_year=field == "dob") if value else None
+            if field == "dob" and value and len(value) == 10 and value > date.today().isoformat():
+                value = None
             if field == "dob" and value and re.fullmatch(r"\d{4}", value):
                 confidence = min(confidence, .5)
         if field == "gender" and value:
@@ -272,16 +363,8 @@ def enrich_fields(result, ocr_data, chosen_option=None):
     elif number:
         fields["doc_number"].update(confidence=.35, needs_review=True)
 
-    mrz = passport_mrz(text) if "passport" in doc_type.lower() else None
-    if mrz:
-        all_valid = all(mrz["checks"].values())
-        result.setdefault("doc_meta", {})["mrz_checks"] = mrz["checks"]
-        for field in ("name", "dob", "gender", "doc_number", "expiry_date"):
-            value = mrz.get(field)
-            if value and not fields[field]["value"]:
-                fields[field].update(value=value, confidence=.94 if all_valid else .4, needs_review=not all_valid)
-            elif not all_valid:
-                fields[field].update(confidence=min(.4, fields[field]["confidence"]), needs_review=True)
+    if is_passport:
+        _apply_passport_zones(fields, pages, result.setdefault("doc_meta", {}))
 
     # Preserve uncertainty when different preprocessing passes disagree on a field.
     passes = (ocr_data or {}).get("passes", [])
@@ -298,7 +381,8 @@ def enrich_fields(result, ocr_data, chosen_option=None):
     result["doc_fields"] = fields
     result["ocr_version"] = OCR_VERSION
     result["user_verified"] = False
-    result["needs_review"] = any(f["needs_review"] for f in fields.values() if f["value"] is not None) or not fields["name"]["value"]
+    result["needs_review"] = (any(f["needs_review"] for f in fields.values() if f["value"] is not None)
+                              or not fields["name"]["value"] or bool(result.get("doc_meta", {}).get("core_field_conflicts")))
     for field, entry in fields.items():
         result[field] = entry["value"]
         result.setdefault("fieldConfidence", {})[field] = entry["confidence"]

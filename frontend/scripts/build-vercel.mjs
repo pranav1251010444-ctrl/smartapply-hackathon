@@ -2,11 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-const value=process.env.RENDER_BACKEND_URL;
-if(!value) throw new Error('Set RENDER_BACKEND_URL to your Render service HTTPS origin.');
+const value=process.env.BACKEND_URL || process.env.RENDER_BACKEND_URL;
+if(!value) throw new Error('Set BACKEND_URL to your backend HTTPS origin.');
 const backend=new URL(value);
 if(backend.protocol!=='https:'||backend.username||backend.password||backend.pathname!=='/'||backend.search||backend.hash)
- throw new Error('RENDER_BACKEND_URL must be an HTTPS origin without credentials or path.');
+ throw new Error('BACKEND_URL must be an HTTPS origin without credentials or path.');
 if(process.env.VITE_API_BASE) throw new Error('Leave VITE_API_BASE empty; production uses the same-origin API proxy.');
 const output=path.join(root,'.vercel/output');
 fs.mkdirSync(output,{recursive:true});

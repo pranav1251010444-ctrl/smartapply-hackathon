@@ -220,7 +220,7 @@ useEffect(() => {
             {t("nav_home")}
           </Link>
           <Link
-            to="/#explore-services"
+            to="/services"
             className="text-base font-bold text-white/85 hover:text-white transition"
           >
             {t("nav_services")}
@@ -260,6 +260,7 @@ useEffect(() => {
                     <p className="text-xs text-gray-500 dark:text-gray-400">Signed in</p>
                     <p className="text-sm font-semibold text-gray-800 dark:text-gray-100 truncate">{user.full_name}</p>
                   </div>
+                  {user?.is_admin && <Link to="/admin" className="block px-4 py-2 text-sm font-semibold text-indigo-600">Admin dashboard</Link>}
                   <Link
                     to="/my-documents"
                     onClick={() => setUserMenuOpen(false)}
@@ -486,6 +487,7 @@ useEffect(() => {
                     <p className="text-xs text-gray-500 dark:text-gray-400">Signed in</p>
                     <p className="text-sm font-semibold text-gray-800 dark:text-gray-100 truncate">{user.full_name}</p>
                   </div>
+                  {user?.is_admin && <Link to="/admin" className="block px-4 py-2 text-sm font-semibold text-indigo-600">Admin dashboard</Link>}
                   <Link
                     to="/my-documents"
                     onClick={() => setUserMenuOpen(false)}
