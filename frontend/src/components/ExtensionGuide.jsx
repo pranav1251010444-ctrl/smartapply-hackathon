@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react';
 
 export default function ExtensionGuide(){
  const [version,setVersion]=useState('');
- const outdated=version && Number(version.split('.')[0])===0 && Number(version.split('.')[1])<4;
+ const outdated=version && Number(version.split('.')[0])===0 && Number(version.split('.')[1])<5;
  const [feedback,setFeedback]=useState('');
  useEffect(()=>{
   const check=()=>setVersion(document.documentElement.getAttribute('data-sahayak-extension')||'');
@@ -12,7 +12,7 @@ export default function ExtensionGuide(){
  },[]);
  async function copy(text){try{await navigator.clipboard.writeText(text);setFeedback('Copied. Paste it into Chrome’s address bar.');}catch{setFeedback('Copy the address shown below and paste it into Chrome’s address bar.');}}
  return <details open={!version||!!outdated} className="rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/30 p-4">
-  <summary className="cursor-pointer font-semibold text-lg">Extension setup & autofill guide <span className="block text-sm font-normal mt-1">{outdated?`Update needed: version ${version} cannot save details directly`:version?`Extension detected · version ${version}`:'Extension not detected in this browser'}</span></summary>
+  <summary className="cursor-pointer font-semibold text-lg">Extension setup & autofill guide <span className="block text-sm font-normal mt-1">{outdated?`Update needed: version ${version} cannot connect to the deployed app`:version?`Extension detected · version ${version}`:'Extension not detected in this browser'}</span></summary>
   <div className="space-y-5 mt-4 text-sm leading-relaxed">
    <p>Use <strong>Google Chrome on your computer</strong>. Open this app and the official website in the same Chrome profile. If you are viewing this inside another app’s built-in browser, copy this app’s address and open it in Chrome first.</p>
    <button type="button" onClick={()=>copy(location.origin)} className="rounded border px-3 py-2 bg-white dark:bg-gray-800">Copy this app’s address</button>

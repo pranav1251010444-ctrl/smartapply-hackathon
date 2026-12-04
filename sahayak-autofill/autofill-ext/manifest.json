@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Sahayak AutoFill",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Save your corrected details once (encrypted with your passphrase), then fill simple form fields on a page. You review everything and submit yourself.",
   "action": {
     "default_title": "Open Sahayak AutoFill",

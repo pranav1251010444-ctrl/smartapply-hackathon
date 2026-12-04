@@ -9,7 +9,7 @@ for(const dir of ['lib','icons']) for(const name of fs.readdirSync(path.join(sou
  if(/\.(js|png|svg|ico)$/.test(name)&&fs.statSync(path.join(source,dir,name)).isFile()) names.push(`${dir}/${name}`);
 }
 const origins=['http://127.0.0.1:5173','http://localhost:5173'];
-const deployed=process.env.SAHAYAK_APP_ORIGIN || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? 'https://'+process.env.VERCEL_PROJECT_PRODUCTION_URL : '');
+const deployed=process.env.SAHAYAK_APP_ORIGIN || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? 'https://'+process.env.VERCEL_PROJECT_PRODUCTION_URL : 'https://sahayak-three-sigma.vercel.app');
 if(process.env.VERCEL==='1'&&!deployed) throw new Error('Set SAHAYAK_APP_ORIGIN to the stable production website HTTPS origin.');
 if(deployed){
  const url=new URL(deployed);

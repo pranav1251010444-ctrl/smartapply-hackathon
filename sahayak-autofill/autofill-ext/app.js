@@ -94,7 +94,8 @@
   function updateSyncUI(unlocked) {
     if (!pendingSync) { $('syncNotice').hidden = true; return; }
     $('syncNotice').hidden = false;
-    const name = pendingSync.fullName || 'applicant';
+    const incoming = pendingSync.profile || pendingSync;
+    const name = incoming.fullName || 'applicant';
     if (unlocked) {
       $('syncTitle').textContent = `Incoming details for "${name}" from Sahayak website`;
       $('syncDesc').textContent = 'Save and encrypt this profile into your vault?';
@@ -107,8 +108,10 @@
   }
   async function applyPendingSync() {
     if (!pendingSync || !key) return;
+    const handoff=pendingSync.profile?pendingSync:null;
+    const incoming=pendingSync.profile||pendingSync;
     const profile={};
-    for(const field of FIELDS)if(typeof pendingSync[field]==='string')profile[field]=pendingSync[field].trim();
+    for(const field of FIELDS)if(typeof incoming[field]==='string')profile[field]=incoming[field].trim();
     const id = newId(); profile.label = profile.fullName || 'Imported from website';
     store.profiles[id] = profile; store.current = id;
     vault = await C.sealVault(key, vault, store);
@@ -118,6 +121,12 @@
     try { chrome.action.setBadgeText({ text: '' }); } catch (_) {}
     renderProfiles(); writeForm(profile);
     $('out').textContent='Details saved and encrypted in this extension. Open a form, then click the extension icon to use them.';
+    if(handoff?.portal&&handoff.targetTabId){
+      try{
+        await chrome.runtime.sendMessage({action:'OPEN_PREPARED_APPLICATION',profile,portal:handoff.portal,service:handoff.service,targetTabId:handoff.targetTabId});
+        $('out').textContent='Details saved and encrypted. Your selected official portal is opening in the original tab.';
+      }catch(e){$('out').textContent='Details saved and encrypted, but the portal could not open: '+e.message;}
+    }
   }
   async function submitLock() {
     const pass = $('pass').value, msg = $('lockMsg'); msg.textContent = '';

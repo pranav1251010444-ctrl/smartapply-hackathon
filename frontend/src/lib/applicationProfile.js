@@ -59,7 +59,7 @@ export function buildApplicationFields(report={}) {
 }
 export function validateApplication(profile) {
  if(!profile.fullName?.trim()) return 'Enter the applicant’s full name.';
- const checks={aadhaar:/^\d{12}$/,pan:/^[A-Z]{5}[0-9]{4}[A-Z]$/,pin:/^[1-9]\d{5}$/,mobile:/^(?:\+91)?[6-9]\d{9}$/,email:/^[^\s@]+@[^\s@]+\.[^\s@]+$/};
+ const checks={pan:/^[A-Z]{5}[0-9]{4}[A-Z]$/,pin:/^[1-9]\d{5}$/,mobile:/^(?:\+91)?[6-9]\d{9}$/,email:/^[^\s@]+@[^\s@]+\.[^\s@]+$/};
  for(const [key,regex] of Object.entries(checks)) if(profile[key]&&!regex.test(profile[key])) return `Check ${BASE_FIELDS[key]}.`;
  if(profile.dob) { const d=new Date(profile.dob+'T00:00:00Z'); if(!/^\d{4}-\d{2}-\d{2}$/.test(profile.dob)||isNaN(d)||d.toISOString().slice(0,10)!==profile.dob||d>new Date()) return 'Enter a valid date of birth as YYYY-MM-DD.'; }
  return '';

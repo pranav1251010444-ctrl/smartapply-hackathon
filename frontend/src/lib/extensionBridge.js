@@ -16,10 +16,10 @@ export async function pingExtension(){return isExtensionInstalled();}
 export function sendProfileToExtension(profile){ const safe={...profile};delete safe.aadhaar;delete safe.pan;return request('SAHAYAK_DIRECT_SYNC',{profile:safe}); }
 export function prepareApplication(profile,portal,service){return request('SAHAYAK_PREPARE_APPLICATION',{profile,portal,service});}
 
-export async function saveProfileInExtension(profile){
+export async function saveProfileInExtension(profile,portal,service){
  const version=document.documentElement.getAttribute('data-sahayak-extension');
  if(!version)throw new Error('Extension not detected here. Open this website in the same Chrome profile where Sahayak AutoFill is installed, then refresh it.');
  const [major,minor]=version.split('.').map(Number);
- if(!(major>0||major===0&&minor>=4))throw new Error(`Your browser is running extension ${version}. Direct saving needs 0.4.0 or newer. Update the files in the original extension folder, click Reload on its card at chrome://extensions, then refresh this website.`);
- return request('SAHAYAK_SAVE_PROFILE',{profile});
+ if(!(major>0||major===0&&minor>=5))throw new Error(`Your browser is running extension ${version}. Download the updated extension from this page, replace the files in its original folder, click Reload at chrome://extensions, then refresh this website.`);
+ return request('SAHAYAK_SAVE_PROFILE',{profile,portal,service});
 }
