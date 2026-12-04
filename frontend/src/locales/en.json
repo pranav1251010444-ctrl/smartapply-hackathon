@@ -18,6 +18,8 @@
   "chat_lang": "Chat language",
   "chat_send": "Send",
   "chat_micError": "Voice input is unavailable in this browser.",
+  "chat_serviceGuide": "To get started with {{service}}:\n1. Open the Sahayak checklist and review the requirements.\n2. Choose and upload the documents that apply to you.\n3. Use the official government link below to continue your application.",
+  "chat_openChecklist": "Open {{service}} checklist",
   "news_mahadbt": "MahaDBT 2.0 · Fresh and renewal scholarships for 2026–27",
   "news_upsc_apply": "UPSC Civil Services Prelims 2027 · Application deadline",
   "news_nsp_otr": "NSP scholarships · Complete One Time Registration",

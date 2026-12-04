@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { matchChatService } from "../utils/chatService";
+import { getOfficialPortals, resolveChatServiceIntent } from "../utils/chatService";
 import { slugify } from "../utils/slugify";
 import { useTranslation } from "react-i18next";
 import { sendChatMessage } from "../lib/api";
@@ -71,7 +71,7 @@ function ChatBot() {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [chatLang, setChatLang] = useState("en");
-  const label = key => i18n.t('chat_' + key, { lng: chatLang });
+  const label = (key, options = {}) => i18n.t('chat_' + key, { lng: chatLang, ...options });
   const actions = [
     { label: label('docs'), service: 'Passport' },
     { label: label('portal'), service: 'Passport' },
@@ -154,6 +154,12 @@ function ChatBot() {
     }
   };
 
+  const openServiceChecklist = (service) => {
+    setOpen(false);
+    navigate(`/checklist/${slugify(service)}`);
+    window.scrollTo(0, 0);
+  };
+
   const speakText = (text) => {
     if (!audioEnabled || !window.speechSynthesis) return;
     try {
@@ -172,18 +178,28 @@ function ChatBot() {
   const handleSend = async (messageText = input, action) => {
     const cleanMsg = (messageText || "").trim();
     if (!cleanMsg || loading) return;
-    const service = !action && matchChatService(cleanMsg, (name, lng) => i18n.t(name, { lng }));
-    if (service) {
+    const serviceIntent = !action && resolveChatServiceIntent(cleanMsg, (name, lng) => i18n.t(name, { lng }));
+    if (serviceIntent?.openDirectly) {
       setInput("");
-      setOpen(false);
-      navigate(`/checklist/${slugify(service)}`);
-      window.scrollTo(0, 0);
+      openServiceChecklist(serviceIntent.service);
       return;
     }
 
     const userMessage = { from: "user", text: cleanMsg };
     setMessages((prev) => [...prev, userMessage]);
     setInput("");
+    if (serviceIntent?.service) {
+      const serviceName = i18n.t(serviceIntent.service, { lng: chatLang });
+      const reply = label("serviceGuide", { service: serviceName });
+      setMessages((prev) => [...prev, {
+        from: "bot",
+        text: reply,
+        sources: getOfficialPortals(serviceIntent.service),
+        checklistService: serviceIntent.service,
+      }]);
+      speakText(reply);
+      return;
+    }
     if (action?.scholarship) {
       const reply = label('scholarReply');
       setMessages(prev => [...prev, { from: 'bot', text: reply, sources: [{title: 'MahaDBT 2.0', url: 'https://mahadbt2.maharashtra.gov.in/'}] }]);
@@ -325,6 +341,16 @@ function ChatBot() {
                   )}
 
                   <div className="break-words">{formatMessage(i === 0 && msg.from === "bot" ? label("welcome") : msg.text)}</div>
+
+                  {msg.checklistService && (
+                    <button
+                      type="button"
+                      onClick={() => openServiceChecklist(msg.checklistService)}
+                      className="mt-2 inline-flex min-h-10 items-center justify-center rounded-lg bg-brand-600 px-3 py-2 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-700"
+                    >
+                      {label("openChecklist", { service: i18n.t(msg.checklistService, { lng: chatLang }) })}
+                    </button>
+                  )}
 
                   {/* Verified Sources Links */}
                   {msg.sources && msg.sources.length > 0 && (
