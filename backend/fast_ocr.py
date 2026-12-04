@@ -10,6 +10,12 @@ def accept_fast_read(data, chosen_option):
     if data.get('mean_confidence',0) < 90:
         return False
     candidate = enrich_fields({}, data, chosen_option)
+    if 'aadhaar' in str(chosen_option).lower():
+        from aadhaar_fields import ADDRESS_START, CARE_OF
+        rows = data.get('text', '').splitlines()
+        if any(ADDRESS_START.match(row.strip()) or CARE_OF.match(row.strip()) for row in rows):
+            if not candidate.get('address') or not candidate.get('pincode'):
+                return False
     if not all(candidate.get(k) for k in ('name','dob','doc_number')):
         return False
     meta=candidate.get('doc_meta',{})
@@ -51,7 +57,10 @@ def fast_image_read(path, chosen_option):
                 fields=enrich_fields({},reading,chosen_option)
                 number=fields['doc_number']
                 if isinstance(number,dict):number=number.get('number','')
-                return tuple(re.sub(r'\s+','',str(value)).casefold() for value in (fields['name'],fields['dob'],number))
+                values = [fields['name'], fields['dob'], number]
+                if 'aadhaar' in str(chosen_option).lower():
+                    values.extend((fields.get('address'), fields.get('pincode')))
+                return tuple(re.sub(r'\s+','',str(value)).casefold() for value in values)
             if signature(result)!=signature(second):
                 return None
         finally:

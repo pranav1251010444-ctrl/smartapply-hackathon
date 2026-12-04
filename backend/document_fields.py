@@ -7,7 +7,7 @@ import re
 import unicodedata
 from datetime import date, datetime
 
-OCR_VERSION = "5.9-utility-bill"
+OCR_VERSION = "5.10-address-and-certificates"
 FIELDS = ("name", "father_name", "guardian_name", "mother_name", "spouse_name",
           "dob", "gender", "place_of_birth", "address", "pincode", "mobile_number",
           "doc_number", "issue_date", "expiry_date", "issuing_authority",
@@ -57,6 +57,7 @@ def normalize_digits(text):
 def identity_title(text):
     """An identity document title takes precedence over incidental footer references."""
     titles = {
+        "Caste Certificate": r"(?:(?:scheduled caste|scheduled tribe|other backward class|caste|community)\s+certificate|जात(?:ीचा)?\s+प्रमाणपत्र)",
         "PAN Card": r"(?:e[ -]?pan(?:\s+card)?|pan\s+(?:card|verification\s+record)|permanent\s+account\s+number\s+card)",
         "Passport": r"(?:passport(?:\s+details)?|passport\s*/\s*republic\s+of\s+india)",
         "Aadhaar Card": r"(?:e[ -]?aadhaar|aadhaar\s+card|unique\s+identification\s+authority\s+of\s+india)",

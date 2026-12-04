@@ -85,6 +85,32 @@ def _prefer_latin(options):
     return latin or options
 
 
+ADDRESS_START = re.compile(r'^' + ADDRESS_LABEL + r'(?=$|[\s:：-])\s*[:：-]?\s*', re.I)
+CARE_OF = re.compile(r'^(?:[CSDW]\s*/\s*[O0]|care\s+of)\b', re.I)
+POSTCODE = re.compile(r'(?<!\d)([1-9]\d{2})\s?(\d{3})(?!\d)')
+
+
+def _address_block(rows, index, first, require_pin):
+    parts = []
+    for offset, line in enumerate([first, *rows[index+1:index+13]]):
+        if offset and ADDRESS_START.match(line):
+            break
+        boundary = re.search(STOP + r'|\b(?:virtual ID|signature|QR code)\b', line, re.I)
+        content = line[:boundary.start()] if boundary else line
+        pin = POSTCODE.search(content)
+        if pin:
+            digits = ''.join(pin.groups())
+            parts.append(content[:pin.start()] + digits)
+            address = ' '.join(filter(None, parts)).strip()
+            return (address, digits) if len(address.split()) >= 3 else (None, None)
+        if content.strip():
+            parts.append(content.strip())
+        if boundary:
+            break
+    address = ' '.join(parts)
+    return (address, None) if not require_pin and len(address.split()) >= 3 else (None, None)
+
+
 def extract_sides(ocr_data):
     from document_fields import person, strict_date
     values = dict.fromkeys(('name', 'dob', 'gender', 'address', 'father_name', 'guardian_name', 'pincode', 'doc_number'))
@@ -129,22 +155,13 @@ def extract_sides(ocr_data):
             relation = re.search(r'\b([SDCW])\s*/\s*O\s*[:：]?\s*([^,\n]+)', row, re.I)
             if relation and relation[1].upper() in {'S', 'D'} and person(relation[2]):
                 candidates['father_name'].append(person(relation[2]))
-            anchor = re.match(r'^' + ADDRESS_LABEL + r'(?:\s*[:：]\s*(.*)|\s*)$', row, re.I)
-            if anchor:
-                block = [anchor[1] or '']
-                for following in rows[idx+1:idx+11]:
-                    if re.search(STOP, following, re.I) or re.match(ADDRESS_LABEL + r'\s*[:：]?$', following, re.I):
-                        break
-                    if re.search(r'(?<!\d)[1-9]\d{5}(?!\d)', ' '.join(block)):
-                        break
-                    block.append(following)
-                address = ' '.join(filter(None, block))
-                pin = re.search(r'(?<!\d)([1-9]\d{5})(?!\d)', address)
-                if pin:
-                    address = address[:pin.end()]
-                    candidates['pincode'].append(pin[1])
-                if len(address.split()) >= 3:
+            anchor = ADDRESS_START.match(row)
+            if anchor or (CARE_OF.match(row) and not any(ADDRESS_START.match(line) for line in rows)):
+                address, pin = _address_block(rows, idx, row[anchor.end():] if anchor else row, not anchor)
+                if address:
                     candidates['address'].append(address)
+                if pin:
+                    candidates['pincode'].append(pin)
             previous = rows[idx - 1].strip(" :：-") if idx else ""
             if not re.fullmatch(REFERENCE, previous, re.I) or re.search(r"aadhaar", row, re.I):
                 # A VID can be on a separate line, or printed beside the Aadhaar.

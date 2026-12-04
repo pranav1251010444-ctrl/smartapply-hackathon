@@ -74,9 +74,11 @@ def identity_record(pages, passport):
     wallet_download = any(re.search(r"digi\s*locker", p, re.I) for p in pages)
     for page in pages:
         physical_pan = not passport and not issued_record and re.search(r"income\s+tax\s+department", page, re.I)
-        rows = [re.sub(r"^[\u0900-\u097f .()]+\s*/\s*(?=[A-Za-z])", "", row.strip())
+        rows = [re.sub(r"^[\u0900-\u097f .()]+\s*[/／:]\s*(?=[A-Za-z])", "", row.strip())
                 for row in re.split(r"[\r\n|\t]+", page) if row.strip()]
         for i, row in enumerate(rows):
+            if passport:
+                row = re.sub(r'^(given\s*names?|surname|passport\s*(?:number|no\.?))\s*[/／]\s*[\u0900-\u097f ]+', r'\1 ', row, flags=re.I)
             match = heading.match(row)
             if match:
                 field = match.lastgroup
@@ -163,6 +165,17 @@ def extract_label_identity(text, doc_type):
     if "passport" in doc_type.lower() or re.search(r"\bpan\b", doc_type, re.I):
         return identity_record([text], "passport" in doc_type.lower())[0]
     result = {}
+    if doc_type == 'Caste Certificate':
+        holder = read_label(text, r"beneficiary(?:'s)?\s+name|applicant(?:'s)?\s+name|name\s+of\s+(?:the\s+)?(?:beneficiary|applicant)")
+        if not holder:
+            match = re.search(r'\bcertify\s+that\s+(?:(?:shri|smt|kumari|mr|ms)\.?\s+)?([A-Za-z .’\x27-]+?)(?=\s*,|\s+(?:son|daughter|resident|belongs)\b)', text, re.I)
+            holder = match[1] if match else None
+        if person(holder):
+            result['name'] = person(holder)
+        number = read_label(text, r'(?:caste\s+)?certificate\s+(?:no\.?|number|id)')
+        if number and re.fullmatch(r'(?=.*\d)[A-Z0-9/-]{3,40}', number, re.I):
+            result.update(certificate_number=number, doc_number={'type': doc_type, 'number': number})
+        return result
     if re.search(r'bank|passbook', doc_type, re.I):
         raw = read_label(text, r"(?:account\s*holders?(?:['’]s)?(?:\s*name)?|name\s*of\s*(?:the\s*)?account\s*holder|customer\s*name|name)")
         raw = re.sub(r'^(?:MR|MRS|MS|MISS|SHRI|SMT)\.?\s+', '', raw or '', flags=re.I)
