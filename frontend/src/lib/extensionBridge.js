@@ -19,7 +19,7 @@ export function prepareApplication(profile,portal,service){return request('SAHAY
 export async function saveProfileInExtension(profile,portal,service){
  const version=document.documentElement.getAttribute('data-sahayak-extension');
  if(!version)throw new Error('Extension not detected here. Open this website in the same Chrome profile where Sahayak AutoFill is installed, then refresh it.');
- const [major,minor]=version.split('.').map(Number);
- if(!(major>0||major===0&&minor>=5))throw new Error(`Your browser is running extension ${version}. Download the updated extension from this page, replace the files in its original folder, click Reload at chrome://extensions, then refresh this website.`);
+ const [major,minor,patch]=version.split('.').map(Number);
+ if(!(major>0||major===0&&(minor>5||minor===5&&(patch||0)>=1)))throw new Error(`Your browser is running extension ${version}. This PAN portal needs extension 0.5.1 or newer. Download the latest ZIP from this page, extract it over the folder you loaded, click Reload at chrome://extensions, then refresh this website.`);
  return request('SAHAYAK_SAVE_PROFILE',{profile,portal,service});
 }

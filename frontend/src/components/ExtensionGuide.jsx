@@ -2,7 +2,8 @@ import {useEffect,useState} from 'react';
 
 export default function ExtensionGuide(){
  const [version,setVersion]=useState('');
- const outdated=version && Number(version.split('.')[0])===0 && Number(version.split('.')[1])<5;
+ const [major=0,minor=0,patch=0]=version.split('.').map(Number);
+ const outdated=version && major===0 && (minor<5 || minor===5 && patch<1);
  const [feedback,setFeedback]=useState('');
  useEffect(()=>{
   const check=()=>setVersion(document.documentElement.getAttribute('data-sahayak-extension')||'');

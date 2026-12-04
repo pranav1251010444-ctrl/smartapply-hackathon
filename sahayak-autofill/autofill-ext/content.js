@@ -1,6 +1,6 @@
 (() => {
  const trusted=window===window.top && ['http://127.0.0.1:5173','http://localhost:5173'].includes(location.origin);
- function announce(){if(trusted&&document.documentElement)document.documentElement.setAttribute('data-sahayak-extension','0.5.0');}
+ function announce(){if(trusted&&document.documentElement)document.documentElement.setAttribute('data-sahayak-extension','0.5.1');}
  announce();document.addEventListener('DOMContentLoaded',announce);
  if(trusted)window.addEventListener('message',async event=>{
   if(event.source!==window||event.origin!==location.origin||!event.data?.requestId)return;

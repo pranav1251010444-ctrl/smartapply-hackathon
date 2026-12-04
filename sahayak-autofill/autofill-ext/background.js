@@ -30,12 +30,12 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 const APP_ORIGINS = new Set(['http://127.0.0.1:5173','http://localhost:5173']);
 function trustedApp(sender){try{return sender.frameId===0 && APP_ORIGINS.has(new URL(sender.url).origin);}catch{return false;}}
 function validatedPortal(value){const url=new URL(value);if(url.protocol!=='https:'||url.port||url.username||url.password||!PORTALS.has(url.hostname))throw Error('This official portal is not configured for autofill.');return url;}
-const PORTALS = new Set(['myaadhaar.uidai.gov.in','onlineservices.proteantech.in','voters.eci.gov.in','crsorgi.gov.in','nfsa.gov.in','sarathi.parivahan.gov.in','www.passportindia.gov.in','vahan.parivahan.gov.in','parivahan.gov.in','upsconline.nic.in','cetcell.mahacet.org','jeemain.nta.nic.in','neet.nta.nic.in','pmkisan.gov.in','beneficiary.nha.gov.in','pmaymis.gov.in','www.pmuy.gov.in','scholarships.gov.in']);
+const PORTALS = new Set(['myaadhaar.uidai.gov.in','onlineservices.proteantech.in','www.onlineservices.proteantech.in','voters.eci.gov.in','crsorgi.gov.in','nfsa.gov.in','sarathi.parivahan.gov.in','www.passportindia.gov.in','vahan.parivahan.gov.in','parivahan.gov.in','upsconline.nic.in','cetcell.mahacet.org','jeemain.nta.nic.in','neet.nta.nic.in','pmkisan.gov.in','beneficiary.nha.gov.in','pmaymis.gov.in','www.pmuy.gov.in','scholarships.gov.in']);
 const PROFILE_KEYS = ['fullName','dob','gender','fatherName','motherName','guardianName','spouseName','mobile','email','address','city','district','state','pin','aadhaar','pan','passportNumber','voterId','drivingLicenceNumber','learnerLicenceNumber','birthCertificateNumber','placeOfBirth','nationality', ...['tenth','twelfth'].flatMap(p=>['RollNumber','Board','School','ExamYear','Percentage','TotalMarks'].map(k=>p+k))];
 const PREFIX='application:';
 function samePortal(url, application){
  // Permit official subdomain navigation only within these configured government portals.
- const roots=['passportindia.gov.in','uidai.gov.in','eci.gov.in','parivahan.gov.in'];
+ const roots=['passportindia.gov.in','uidai.gov.in','eci.gov.in','parivahan.gov.in','proteantech.in'];
  const selected=new URL(application.origin);
  const root=roots.find(r=>selected.hostname===r||selected.hostname.endsWith('.'+r));
  return url.protocol==='https:' && !url.port && (url.origin===application.origin || !!root&&(url.hostname===root||url.hostname.endsWith('.'+root)));
