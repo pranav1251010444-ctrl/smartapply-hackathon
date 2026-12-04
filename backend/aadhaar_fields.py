@@ -97,17 +97,37 @@ def _address_block(rows, index, first, require_pin):
             break
         boundary = re.search(STOP + r'|\b(?:virtual ID|signature|QR code)\b', line, re.I)
         content = line[:boundary.start()] if boundary else line
+        # UIDAI cards often print Hindi and English address columns on the same
+        # baseline. OCR can merge both columns into one line. Keep the Latin
+        # reading when present so the saved address is usable in English forms.
+        had_devanagari = bool(re.search(r'[\u0900-\u097f]', content))
+        if re.search(r'[A-Za-z]', content):
+            content = re.sub(r'[\u0900-\u097f]+', ' ', content)
+            content = re.sub(r'\s+', ' ', content).strip(' :：|/-')
+        content = re.sub(r'^(?:(?:Address|पत्ता|पता)\s*[:：-]?\s*)+', '', content, flags=re.I)
+        content = re.sub(r'\b(?:[CSDW]\s*/\s*O)\s*[:：]?\s*(?=,)', '', content, flags=re.I)
+        content = re.sub(r'\s+', ' ', content).strip(' ,;')
+        postcode_matches = list(POSTCODE.finditer(content))
+        if had_devanagari and len(postcode_matches) > 1:
+            last_postcode = postcode_matches[-1]
+            last_comma = content.rfind(',', 0, last_postcode.start())
+            if last_comma >= 0 and re.search(r'[A-Za-z]', content[last_comma + 1:last_postcode.start()]):
+                content = content[last_comma + 1:].strip(' ,')
         pin = POSTCODE.search(content)
         if pin:
             digits = ''.join(pin.groups())
             parts.append(content[:pin.start()] + digits)
             address = ' '.join(filter(None, parts)).strip()
+            address = re.sub(r'\s*[,;]\s*', ', ', address)
+            address = re.sub(r'(?:,\s*){2,}', ', ', address).strip(' ,')
             return (address, digits) if len(address.split()) >= 3 else (None, None)
         if content.strip():
             parts.append(content.strip())
         if boundary:
             break
     address = ' '.join(parts)
+    address = re.sub(r'\s*[,;]\s*', ', ', address)
+    address = re.sub(r'(?:,\s*){2,}', ', ', address).strip(' ,')
     return (address, None) if not require_pin and len(address.split()) >= 3 else (None, None)
 
 

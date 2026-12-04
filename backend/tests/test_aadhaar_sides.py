@@ -49,6 +49,26 @@ def test_bilingual_equivalents_do_not_erase_english_fields():
     assert r['gender'] == 'Male'
 
 
+@pytest.mark.parametrize('engine', ['paddleocr', 'tesseract'])
+def test_bilingual_aadhaar_address_prefers_english_and_keeps_parts(engine):
+    from aadhaar_fields import extract_sides
+    text = ('पता: Address:\n'
+            'S/O: शशिकांत घटोल, S/O: Shashikant Ghatol, House No 218\n'
+            'घटोल लेन, Ghatol Lane, Hari-Har Medical Stores\n'
+            'सातपुर, नाशिक, Satpur, Nashik\n'
+            'महाराष्ट्र - 422007, Maharashtra - 422007')
+    result = extract_sides({'text': text, 'engine': engine})
+    address = result['address']
+    assert address.startswith('S/O: Shashikant Ghatol')
+    assert 'House No 218' in address
+    assert 'Ghatol Lane' in address
+    assert 'Hari-Har Medical Stores' in address
+    assert 'Satpur' in address and 'Nashik' in address
+    assert 'Maharashtra' in address
+    assert not any('\u0900' <= char <= '\u097f' for char in address)
+    assert result['pincode'] == '422007'
+
+
 def test_split_labels_and_year_of_birth_do_not_invent_date():
     r = enrich_fields({}, {'text': 'Name:\nNamesh Example\nYOB:\n2002\nAddress\nFlat 12, Test Nagar\nPune 411001',
                            'mean_confidence': 95}, 'Aadhaar Card')
