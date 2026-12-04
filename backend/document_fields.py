@@ -7,7 +7,7 @@ import re
 import unicodedata
 from datetime import date, datetime
 
-OCR_VERSION = "5.8-issued-pdf"
+OCR_VERSION = "5.9-utility-bill"
 FIELDS = ("name", "father_name", "guardian_name", "mother_name", "spouse_name",
           "dob", "gender", "place_of_birth", "address", "pincode", "mobile_number",
           "doc_number", "issue_date", "expiry_date", "issuing_authority",
@@ -378,6 +378,33 @@ def enrich_fields(result, ocr_data, chosen_option=None):
             if count <= len(votes) / 2:
                 fields[field].update(confidence=min(.6, fields[field]["confidence"]), needs_review=True)
 
+    if doc_type.lower() == "electricity bill":
+        # A utility bill identifies a connection. Dates and unlabelled numbers
+        # elsewhere on the page may belong to meter readings or advertisements.
+        lines = (ocr_data or {}).get("lines", [])
+        consumer = re.search(r"(?:consumer\s*(?:number|no\.?|id)|ग्राहक\s*क्रमांक)\s*[:#-]?\s*(\d{6,16})\b", text, re.I)
+        bill_number = {"type": doc_type, "number": consumer[1]} if consumer else None
+        fields["doc_number"].update(value=bill_number, confidence=.7 if consumer else 0,
+                                    needs_review=True, validation="Check consumer number on bill")
+        fields["dob"].update(value=None, confidence=0, needs_review=True)
+        for line in lines:
+            box = line.get("bbox")
+            address = line.get("text", "").strip()
+            if not box or box[0] > .3 or box[1] > .35 or not re.search(r"\b[1-9]\d{5}$", address):
+                continue
+            if not re.search(r"\b(?:galli|road|lane|nagar|street|colony|village|society|sector)\b", address, re.I):
+                continue
+            fields["address"].update(value=address, confidence=.7, needs_review=True)
+            candidates = [row for row in lines if row.get("bbox")
+                          and row.get("page", 1) == line.get("page", 1)
+                          and abs(row["bbox"][0] - box[0]) < .035
+                          and 0 < box[1] - row["bbox"][1] < .035
+                          and re.fullmatch(r"[A-Z][A-Z.'-]*(?: +[A-Z][A-Z.'-]*){1,5}", row["text"].strip())
+                          and not re.search(r"\b(?:BILL|SUPPLY|ADDRESS|CONSUMER|METER|LIMITED)\b", row["text"], re.I)]
+            if candidates:
+                nearest = max(candidates, key=lambda row: row["bbox"][1])
+                fields["name"].update(value=nearest["text"].strip(), confidence=.7, needs_review=True)
+            break
     result["doc_fields"] = fields
     result["ocr_version"] = OCR_VERSION
     result["user_verified"] = False

@@ -173,7 +173,7 @@ def rule_based_fallback_answer(message, user_lang, service_name=None, variant="a
                 break
 
     # 3. Handle "Where do I apply" / Portal inquiry
-    if any(k in msg_lower for k in ["where to apply", "apply portal", "official link", "website", "kidhar apply", "kahan apply", "kuthe apply"]):
+    if any(k in msg_lower for k in ["where to apply", "apply portal", "official link", "website", "kidhar apply", "kahan apply", "kuthe apply", "application portal", "पोर्टल", "संकेतस्थळ"]):
         target_service = matched_service or "Passport"
         portal_info = OFFICIAL_PORTALS.get(target_service, OFFICIAL_PORTALS.get("Passport", {}))
         sources.append({"title": portal_info.get("name", "Official Portal"), "url": portal_info.get("url", "https://www.india.gov.in")})
@@ -202,7 +202,7 @@ def rule_based_fallback_answer(message, user_lang, service_name=None, variant="a
         return {"reply": reply, "language": user_lang, "sources": sources, "suggestions": suggestions}
 
     # 4. Handle "What documents do I need"
-    if any(k in msg_lower for k in ["document", "documents", "checklist", "kagadpatra", "kaise", "kya chahiye", "documents needed"]):
+    if any(k in msg_lower for k in ["document", "documents", "checklist", "kagadpatra", "kaise", "kya chahiye", "documents needed", "दस्तावेज", "कागदपत्र"]):
         target_service = matched_service or "Passport"
         portal_info = OFFICIAL_PORTALS.get(target_service, {})
         if portal_info.get("url"):
@@ -397,9 +397,12 @@ def handle_chat_query(message, history=None, ui_language="en", service_name=None
     """
     cleaned_msg = (message or "").strip()[:1000]
     masked_msg, had_sensitive = mask_sensitive_user_message(cleaned_msg)
-    user_lang = detect_message_language(cleaned_msg, ui_hint=ui_language)
+    user_lang = ui_language if ui_language in ("mr", "hi") else detect_message_language(cleaned_msg, ui_hint=ui_language)
 
-    warning = "Please don't share sensitive ID numbers here." if had_sensitive else None
+    warning = {
+        "hi": "यहाँ निजी पहचान संख्या साझा न करें।",
+        "mr": "इथे वैयक्तिक ओळख क्रमांक शेअर करू नका.",
+    }.get(user_lang, "Please don't share sensitive ID numbers here.") if had_sensitive else None
 
     # Check for configured LLM provider
     provider = os.getenv("LLM_PROVIDER", "").strip().lower()
@@ -420,6 +423,8 @@ def handle_chat_query(message, history=None, ui_language="en", service_name=None
         return res
 
     system_prompt = build_system_context(service_name, variant, user_mismatches_summary)
+    if ui_language in ("hi", "mr", "en"):
+        system_prompt += "\nReply in " + {"hi": "Hindi", "mr": "Marathi", "en": "English"}[ui_language] + "."
 
     try:
         llm_reply = call_external_llm(provider, api_key, model, system_prompt, masked_msg, history=history)

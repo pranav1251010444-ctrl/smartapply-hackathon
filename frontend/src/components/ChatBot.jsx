@@ -1,15 +1,10 @@
 import React, { useState, useEffect, useRef } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { matchChatService } from "../utils/chatService";
+import { slugify } from "../utils/slugify";
 import { useTranslation } from "react-i18next";
 import { sendChatMessage } from "../lib/api";
 import ChatButton from "./ChatButton";
-
-const QUICK_ACTIONS = [
-  { label: "Documents for Passport?", query: "What documents are required for Passport?" },
-  { label: "How to correct name in Aadhaar?", query: "How do I correct my name in Aadhaar?" },
-  { label: "PAN-Aadhaar mismatch help", query: "My name differs between PAN Card and Aadhaar Card. How do I fix it?" },
-  { label: "Track my application", query: "Where can I track the official status of my application?" },
-];
 
 const DEVANAGARI_CHARS = {
   vowels: ["अ", "आ", "इ", "ई", "उ", "ऊ", "ए", "ऐ", "ओ", "औ", "अं", "अः"],
@@ -55,6 +50,7 @@ function formatMessage(text) {
 function ChatBot() {
   const { i18n } = useTranslation();
   const location = useLocation();
+  const navigate = useNavigate();
 
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState(() => {
@@ -75,6 +71,12 @@ function ChatBot() {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [chatLang, setChatLang] = useState("en");
+  const label = key => i18n.t('chat_' + key, { lng: chatLang });
+  const actions = [
+    { label: label('docs'), service: 'Passport' },
+    { label: label('portal'), service: 'Passport' },
+    { label: label('scholar'), scholarship: true },
+  ];
   const [audioEnabled, setAudioEnabled] = useState(false);
   const [keyboardOpen, setKeyboardOpen] = useState(false);
   const [isListening, setIsListening] = useState(false);
@@ -85,10 +87,10 @@ function ChatBot() {
 
   // Sync language with i18n
   useEffect(() => {
-    if (["en", "hi", "mr"].includes(i18n.language)) {
-      setChatLang(i18n.language);
+    if (["en", "hi", "mr"].includes(i18n.resolvedLanguage)) {
+      setChatLang(i18n.resolvedLanguage);
     }
-  }, [i18n.language]);
+  }, [i18n.resolvedLanguage]);
 
   // Save to sessionStorage
   useEffect(() => {
@@ -136,7 +138,7 @@ function ChatBot() {
 
   const toggleVoiceInput = () => {
     if (!recognitionRef.current) {
-      alert("Voice input is not supported in this browser. Please use Chrome or Edge.");
+      alert(label("micError"));
       return;
     }
     if (isListening) {
@@ -167,25 +169,39 @@ function ChatBot() {
     }
   };
 
-  const handleSend = async (messageText = input) => {
+  const handleSend = async (messageText = input, action) => {
     const cleanMsg = (messageText || "").trim();
     if (!cleanMsg || loading) return;
+    const service = !action && matchChatService(cleanMsg, (name, lng) => i18n.t(name, { lng }));
+    if (service) {
+      setInput("");
+      setOpen(false);
+      navigate(`/checklist/${slugify(service)}`);
+      window.scrollTo(0, 0);
+      return;
+    }
 
     const userMessage = { from: "user", text: cleanMsg };
     setMessages((prev) => [...prev, userMessage]);
     setInput("");
+    if (action?.scholarship) {
+      const reply = label('scholarReply');
+      setMessages(prev => [...prev, { from: 'bot', text: reply, sources: [{title: 'MahaDBT 2.0', url: 'https://mahadbt2.maharashtra.gov.in/'}] }]);
+      speakText(reply);
+      return;
+    }
     setLoading(true);
 
     try {
       const res = await sendChatMessage({
         message: cleanMsg,
-        service: currentServiceContext,
+        service: action?.service || currentServiceContext,
         language: chatLang,
       });
 
       const botMessage = {
         from: "bot",
-        text: res.reply || "Sorry, I could not process your query right now.",
+        text: res.reply || label("error"),
         sources: res.sources || [],
         suggestions: res.suggestedQuestions || res.suggestions || [],
         warning: res.warning,
@@ -199,7 +215,7 @@ function ChatBot() {
         ...prev,
         {
           from: "bot",
-          text: "I'm having trouble connecting to the backend. Please ensure the server is running on port 5000.",
+          text: label("error"),
           sources: [],
         },
       ]);
@@ -231,7 +247,7 @@ function ChatBot() {
         <aside
         id="sahayak-chat-panel"
           role="complementary"
-          aria-label="Sahayak AI Assistant"
+          aria-label={label("title")}
           className="fixed bottom-24 right-4 sm:right-6 w-[calc(100vw-2rem)] sm:w-96 md:w-[420px] h-[580px] max-h-[80vh] bg-white dark:bg-gray-800 rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-700 flex flex-col z-40 overflow-hidden animate-fade-in print:hidden"
         >
           {/* Header */}
@@ -241,9 +257,9 @@ function ChatBot() {
                 🤖
               </span>
               <div>
-                <h3 className="font-bold text-sm leading-tight">Sahayak AI Assistant</h3>
+                <h3 className="font-bold text-sm leading-tight">{label("title")}</h3>
                 <p className="text-[11px] text-white/80">
-                  {currentServiceContext ? `Context: ${currentServiceContext}` : "Document Guidance & Portal Help"}
+                  {currentServiceContext ? currentServiceContext : label("help")}
                 </p>
               </div>
             </div>
@@ -254,7 +270,7 @@ function ChatBot() {
                 value={chatLang}
                 onChange={(e) => setChatLang(e.target.value)}
                 className="bg-brand-800 text-white text-xs rounded-lg px-2 py-1 outline-none border border-brand-600 cursor-pointer"
-                title="Select Language"
+                title={label("lang")}
               >
                 <option value="en">English</option>
                 <option value="hi">हिंदी</option>
@@ -267,8 +283,8 @@ function ChatBot() {
                 className={`p-1.5 rounded-lg text-xs transition ${
                   audioEnabled ? "bg-white/30 text-white" : "bg-transparent text-white/60 hover:text-white"
                 }`}
-                title={audioEnabled ? "Mute Bot Voice" : "Enable Bot Voice"}
-                aria-label="Toggle voice output"
+                title={label("audio")}
+                aria-label={label("audio")}
               >
                 {audioEnabled ? "🔊" : "🔇"}
               </button>
@@ -277,7 +293,7 @@ function ChatBot() {
               <button
                 onClick={() => setOpen(false)}
                 className="p-1 rounded-lg hover:bg-white/20 text-white text-base leading-none"
-                aria-label="Close chat"
+                aria-label={label("close")}
               >
                 ✕
               </button>
@@ -308,13 +324,13 @@ function ChatBot() {
                     </div>
                   )}
 
-                  <div className="break-words">{formatMessage(msg.text)}</div>
+                  <div className="break-words">{formatMessage(i === 0 && msg.from === "bot" ? label("welcome") : msg.text)}</div>
 
                   {/* Verified Sources Links */}
                   {msg.sources && msg.sources.length > 0 && (
                     <div className="mt-2.5 pt-2 border-t border-gray-200 dark:border-gray-700 text-xs">
                       <p className="font-semibold text-gray-600 dark:text-gray-300 mb-1">
-                        Verified Official Portals:
+                        {label("sources")}
                       </p>
                       <div className="flex flex-wrap gap-1.5">
                         {msg.sources.map((s, sIdx) => (
@@ -334,7 +350,7 @@ function ChatBot() {
                 </div>
 
                 {/* Follow-up suggestions */}
-                {msg.suggestions && msg.suggestions.length > 0 && i === messages.length - 1 && (
+                {chatLang === "en" && msg.suggestions && msg.suggestions.length > 0 && i === messages.length - 1 && (
                   <div className="mt-2 flex flex-wrap gap-1.5 pl-1 max-w-[95%]">
                     {msg.suggestions.map((sug, sIdx) => (
                       <button
@@ -353,19 +369,20 @@ function ChatBot() {
             {loading && (
               <div className="flex items-center gap-2 p-3 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl w-fit text-xs text-gray-500 dark:text-gray-400 animate-pulse">
                 <span>🤖</span>
-                <span>Sahayak is searching verified guidance...</span>
+                <span>{label("wait")}</span>
               </div>
             )}
             <div ref={messagesEndRef} />
           </div>
 
           {/* Quick Action Chips (Shown when few messages) */}
-          {messages.length <= 2 && (
+          {(
             <div className="px-3 py-2 bg-gray-100 dark:bg-gray-800/80 border-t border-gray-200 dark:border-gray-700 flex gap-1.5 overflow-x-auto scrollbar-none">
-              {QUICK_ACTIONS.map((action, idx) => (
+              {actions.map((action, idx) => (
                 <button
                   key={idx}
-                  onClick={() => handleSend(action.query)}
+                  disabled={loading}
+                  onClick={() => handleSend(action.label, action)}
                   className="px-2.5 py-1 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-full text-xs text-gray-700 dark:text-gray-200 hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-gray-600 whitespace-nowrap transition"
                 >
                   {action.label}
@@ -378,8 +395,8 @@ function ChatBot() {
           {keyboardOpen && (
             <div className="p-2 bg-gray-100 dark:bg-gray-900 border-t border-gray-300 dark:border-gray-700 max-h-44 overflow-y-auto text-xs select-none">
               <div className="flex items-center justify-between pb-1 text-[11px] text-gray-500 font-semibold">
-                <span>Devanagari Keyboard (Hindi / Marathi)</span>
-                <button onClick={() => setKeyboardOpen(false)} className="text-gray-600 dark:text-gray-400">✕ Close</button>
+                <span>{label("keyboard")}</span>
+                <button onClick={() => setKeyboardOpen(false)} className="text-gray-600 dark:text-gray-400">{label("close")}</button>
               </div>
 
               {/* Vowels & Matras */}
@@ -432,13 +449,13 @@ function ChatBot() {
                   onClick={() => handleVirtualKey(" ")}
                   className="px-3 h-7 bg-gray-200 dark:bg-gray-700 rounded hover:bg-gray-300 text-xs font-semibold"
                 >
-                  Space
+                  {label("space")}
                 </button>
                 <button
                   onClick={handleVirtualBackspace}
                   className="px-2.5 h-7 bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300 rounded hover:bg-red-200 text-xs font-semibold"
                 >
-                  ⌫ Del
+                  {label("del")}
                 </button>
               </div>
             </div>
@@ -454,8 +471,8 @@ function ChatBot() {
                   ? "bg-brand-50 dark:bg-gray-700 border-brand-500 text-brand-600"
                   : "border-gray-300 dark:border-gray-600 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700"
               }`}
-              title="Toggle Devanagari Virtual Keyboard (Hindi/Marathi)"
-              aria-label="Toggle Hindi keyboard"
+              title={label("keyboard")}
+              aria-label={label("keyboard")}
             >
               ⌨️
             </button>
@@ -468,8 +485,8 @@ function ChatBot() {
                   ? "bg-red-500 text-white border-red-600 animate-pulse"
                   : "border-gray-300 dark:border-gray-600 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-700"
               }`}
-              title={isListening ? "Listening... click to stop" : "Voice Input (Speak your question)"}
-              aria-label="Voice input"
+              title={label("voice")}
+              aria-label={label("voice")}
             >
               🎤
             </button>
@@ -497,7 +514,7 @@ function ChatBot() {
               onClick={() => handleSend()}
               disabled={!input.trim() || loading}
               className="px-4 py-2 bg-brand-600 hover:bg-brand-700 disabled:opacity-50 text-white rounded-full text-sm font-semibold transition flex items-center justify-center shadow-sm"
-              aria-label="Send message"
+              aria-label={label("send")}
             >
               ➤
             </button>

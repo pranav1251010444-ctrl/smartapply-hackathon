@@ -11,6 +11,26 @@ import {
 
 const notices = [
   {
+    id: "mahadbt", title: "news_mahadbt", category: "news_scholarship",
+    date: null, source: "MahaDBT", url: "https://mahadbt2.maharashtra.gov.in/", featured: true,
+  },
+  {
+    id: "upsc_apply", title: "news_upsc_apply", category: "news_exam",
+    date: "2027-02-02", source: "UPSC", url: "https://www.upsc.gov.in/examination-calendar/", featured: true,
+  },
+  {
+    id: "nsp_otr", title: "news_nsp_otr", category: "news_scholarship",
+    date: null, source: "NSP", url: "https://scholarships.gov.in/Students", featured: true,
+  },
+  {
+    id: "upsc_exam", title: "news_upsc_exam", category: "news_exam",
+    date: "2027-05-23", source: "UPSC", url: "https://www.upsc.gov.in/examination-calendar/", featured: false,
+  },
+  {
+    id: "mahadbt_return", title: "news_mahadbt_return", category: "news_scholarship",
+    date: null, source: "MahaDBT", url: "https://mahadbt.maharashtra.gov.in/home/flow", featured: false,
+  },
+  {
     id: "yasasvi",
     title: "news_yasasvi",
     category: "news_scholarship",
@@ -104,7 +124,7 @@ export default function QuickStartStrip() {
   const visible = expanded ? sorted : sorted.slice(0, 3);
 
   return (
-    <section className="news-strip" aria-labelledby="news-heading">
+    <section id="important-dates" className="news-strip" aria-labelledby="news-heading">
       <div className="news-panel">
 
         <div className="news-header">
@@ -193,7 +213,7 @@ export default function QuickStartStrip() {
 
         <div className="news-footer">
           <span>
-            {t("news_checked")}: {formatDate("2026-11-01")}
+            {t("news_checked")}: {formatDate("2026-12-04")}
           </span>
           <span>{t("news_disclaimer")}</span>
         </div>
