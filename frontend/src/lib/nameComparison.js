@@ -49,9 +49,29 @@ export function normalizeNameMismatchPayload(data) {
   if (!data || !Array.isArray(data.comparisons)) return data;
 
   const normalizedKeys = new Set();
-  const comparisons = data.comparisons.map(comparison => {
+  const allowedFields = new Set(["name", "father_name", "mother_name", "dob", "mobile_number", "doc_number"]);
+  const documentType = label => {
+    const value = String(label || "").toLocaleLowerCase("en-IN");
+    if (/aadhaar|aadhar/.test(value)) return "aadhaar";
+    if (/mark ?sheet|ssc|hsc|cbse|icse/.test(value)) return "marksheet";
+    if (/\bpan\b/.test(value)) return "pan";
+    if (/passport/.test(value)) return "passport";
+    if (/voter|epic/.test(value)) return "voter";
+    if (/driving|\bdl\b|licen[cs]e/.test(value)) return "licence";
+    if (/bank|passbook/.test(value)) return "passbook";
+    return "";
+  };
+  const comparisons = data.comparisons.filter(comparison => {
     const field = String(comparison.field || "").toLowerCase();
-    if (!(["name", "father_name", "mother_name", "guardian_name", "spouse_name"].includes(field))) {
+    if (!allowedFields.has(field)) return false;
+    if (/registered profile/i.test(`${comparison.docA || ""} ${comparison.docB || ""}`)) return false;
+    if (field !== "doc_number") return true;
+    const typeA = documentType(comparison.docA);
+    const typeB = documentType(comparison.docB);
+    return Boolean(typeA && typeA === typeB);
+  }).map(comparison => {
+    const field = String(comparison.field || "").toLowerCase();
+    if (!(["name", "father_name", "mother_name"].includes(field))) {
       return comparison;
     }
     const first = comparison.valA ?? comparison.values?.[0];
@@ -69,10 +89,10 @@ export function normalizeNameMismatchPayload(data) {
     };
   });
 
-  if (!normalizedKeys.size) return data;
-
   const issues = (data.issues || []).filter(issue =>
-    !normalizedKeys.has(issueKey(String(issue.field || "").toLowerCase(), issue.documents || []))
+    !normalizedKeys.has(issueKey(String(issue.field || "").toLowerCase(), issue.documents || [])) &&
+    comparisons.some(comparison => comparison.field === issue.field &&
+      issueKey(comparison.field, [comparison.docA, comparison.docB]) === issueKey(issue.field, issue.documents || []))
   );
   const unresolvedDocumentNames = new Set(issues.flatMap(issue => issue.documents || []));
   const documents = Array.isArray(data.documents)
@@ -91,24 +111,28 @@ export function normalizeNameMismatchPayload(data) {
     unableToCompare: comparisons.filter(item => item.result === "Unable to Compare").length,
   };
   const unresolved = comparisons.some(item => item.verdict === "needs_review" || item.verdict === "partial_match");
-  const hasRequiredMatches = ["name", "dob"].every(field =>
-    comparisons.some(item => item.field === field && item.result === "Match")
-  );
-  const verificationStatus = issues.length
-    ? "issues_found"
-    : unresolved
-      ? "partially_verified"
-      : hasRequiredMatches
-        ? "verified"
-        : "partially_verified";
+  const verificationStatus = issues.length ? "issues_found" : unresolved ? "partially_verified" : "verified";
+
+  const summary = { ...(data.summary || {}), totalComparisons: comparisons.length, ...resultCounts };
+  const updatedDocuments = Array.isArray(documents)
+    ? documents.map(document => {
+        if (document.status !== "Mismatch") return document;
+        const names = [document.chosenOption, document.docName, document.requirement].filter(Boolean);
+        return names.some(name => unresolvedDocumentNames.has(name)) ? document : { ...document, status: "Verified" };
+      })
+    : documents;
 
   return {
     ...data,
     comparisons,
     issues,
-    ...(documents ? { documents } : {}),
+    ...(updatedDocuments ? { documents: updatedDocuments } : {}),
     issuesFound: issues.length,
-    summary: { ...(data.summary || {}), totalComparisons: comparisons.length, ...resultCounts },
+    summary,
+    mismatches: summary.mismatches,
+    possibleMismatches: summary.possibleMismatches,
+    matches: summary.matches,
+    unableToCompare: summary.unableToCompare,
     verifiedFieldCount: resultCounts.matches,
     unverifiedFieldCount: comparisons.length - resultCounts.matches,
     verificationStatus,

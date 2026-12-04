@@ -221,13 +221,8 @@ def get_safe_upload_path(session_id, service_name, variant, requirement=None, ex
 
 
 def compare_documents(documents, service_name=None, variant="adult"):
-    profile = None
-    if session.get("user_id") and variant == "adult":
-        user = db.get_user_by_id(session["user_id"])
-        if user:
-            profile = {"full_name": user.get("full_name"), "mobile_number": user.get("mobile_number")}
     from verification_policy import get_policy
-    return check_mismatches(documents, profile=profile, policy=get_policy(service_name))
+    return check_mismatches(documents, policy=get_policy(service_name))
 
 def build_issue_key(field, doc_a, doc_b):
     """Stable key for a mismatch issue, regardless of document order."""

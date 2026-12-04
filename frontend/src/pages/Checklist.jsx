@@ -1199,8 +1199,18 @@ function MismatchCheckerStep({ serviceName, sessionId, variant, onBack }) {
                 Field-by-Field Document Comparison
               </h2>
               <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
-                Direct comparison of extracted fields across your uploaded records.
+                Only uploaded documents are compared: applicant, father and mother names, date of birth, and mobile number when shown. Document numbers are compared only between the same document type; for example, an Aadhaar number is never compared with a marksheet number. Your registration profile is not part of this check.
               </p>
+
+              <div className="mb-4 rounded-lg border border-sky-200 bg-sky-50 p-4 text-sm text-sky-950 dark:border-sky-900 dark:bg-sky-950/30 dark:text-sky-100">
+                <h3 className="font-semibold">If a difference is flagged</h3>
+                <ol className="mt-2 list-decimal space-y-1 pl-5">
+                  <li>Open both document views and check the printed details against the originals. OCR can misread text.</li>
+                  <li>Decide which detail is correct using your original records and the specific service requirements.</li>
+                  <li>If a source document is wrong, contact the authority that issued it to request a correction, then upload the corrected document and check again.</li>
+                </ol>
+                <p className="mt-2 text-xs opacity-90">Sahayak highlights differences; it does not decide which record is legally correct or change government records.</p>
+              </div>
 
               <div className="overflow-x-auto rounded-lg border border-gray-200 dark:border-gray-700 shadow-sm bg-white dark:bg-gray-800">
                 <table className="w-full text-left text-sm border-collapse">

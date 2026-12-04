@@ -4,14 +4,13 @@ Metadata is optional for old clients. New OCR callers should always supply it:
 unknown confidence in a rich field is reviewed rather than treated as certain.
 """
 import re
-from datetime import date
 from itertools import combinations
 
 import rule_engine as legacy
 from correction_guide import get_guidance
 
-NAMES = ('name', 'father_name', 'mother_name', 'guardian_name', 'spouse_name')
-EXTRA_FIELDS = NAMES[1:] + ('gender', 'mobile_number', 'pincode', 'place_of_birth')
+NAMES = ('name', 'father_name', 'mother_name')
+EXTRA_FIELDS = ('father_name', 'mother_name', 'mobile_number')
 ADDRESS_TYPES = ('aadhaar', 'passport', 'voter', 'driving', 'domicile',
                  'electricity', 'rent', 'bank', 'ration')
 DOB_ORDER = ('birth certificate', '10th marksheet', 'passport', 'pan', 'aadhaar')
@@ -152,6 +151,14 @@ def _number(raw, doc=''):
     else:
         typ, val = None, str(raw or '')
     typ = legacy.infer_doc_type('', typ or doc)
+    if not typ:
+        label = str(doc).lower()
+        if any(word in label for word in ('mark sheet', 'marksheet', 'ssc', 'hsc', 'cbse', 'icse')):
+            typ = 'Marksheet'
+        elif any(word in label for word in ('driving', 'licence', 'license')):
+            typ = 'Driving Licence'
+        elif 'passbook' in label or 'bank' in label:
+            typ = 'Passbook'
     return typ, re.sub(r'[\s-]', '', val).upper()
 
 
@@ -187,6 +194,15 @@ def compare_mobile(a, b):
         return ('Unable to Compare', 'partial_match', None,
                 'Visible mobile digits agree; masked digits and live Aadhaar linkage cannot be verified.', None)
     return _match('Mobile numbers match; live Aadhaar linkage has not been checked.')
+
+
+def _mobile_value(doc):
+    value = doc.get('mobile_number')
+    if not value:
+        return None
+    if isinstance(value, dict):
+        return value
+    return {'value': value}
 
 
 def _extra_compare(field, a, b):
@@ -259,48 +275,25 @@ def check_extended_mismatches(documents, profile=None, policy=None, today=None):
 
     for comp in result['comparisons']:
         a, b, field = comp['docA'], comp['docB'], comp['field']
-        if field == 'address' and not all(any(t in _type(docs[n], n) for t in ADDRESS_TYPES) for n in (a, b)):
+        if field not in ('name', 'dob', 'doc_number'):
             continue
+        if field == 'doc_number':
+            type_a = _number(docs[a].get(field), _type(docs[a], a))[0]
+            type_b = _number(docs[b].get(field), _type(docs[b], b))[0]
+            if not type_a or type_a != type_b:
+                continue
         add(field, a, b)
     for a, b in combinations(docs, 2):
         if legacy.get_document_holder(a, docs[a]) != legacy.get_document_holder(b, docs[b]):
             continue
         for field in EXTRA_FIELDS:
-            if docs[a].get(field) and docs[b].get(field):
+            if field == 'mobile_number':
+                value_a, value_b = _mobile_value(docs[a]), _mobile_value(docs[b])
+                if value_a and value_b:
+                    docs[a]['mobile_number'], docs[b]['mobile_number'] = value_a, value_b
+                    add(field, a, b)
+            elif docs[a].get(field) and docs[b].get(field):
                 add(field, a, b)
-    if profile:
-        key = 'Registered profile'
-        while key in docs: key += ' (profile)'
-        docs[key] = {'name': profile.get('full_name'), 'mobile_number': profile.get('mobile_number')}
-        for a in documents:
-            if legacy.get_document_holder(a, docs[a]) != 'applicant': continue
-            for field in ('name', 'mobile_number'):
-                if docs[a].get(field) and docs[key].get(field): add(field, a, key)
-
-    current_date = today or date.today()
-    if isinstance(current_date, str): current_date = date.fromisoformat(current_date)
-    for name in documents:
-        data = docs[name]
-        typ = _type(data, name)
-        # Expiry is only inferred from an explicit printed date, never invented.
-        if data.get('expiry_date') and any(t in typ for t in ('passport', 'driving', 'certificate', 'ews', 'caste', 'income')):
-            expires, _ = legacy._parse_date(data['expiry_date'])
-            if not expires:
-                add('expiry_date', name, name, _review())
-            else:
-                remaining = (expires - current_date).days
-                limit = int(policy.get('expiry_warning_days', 90))
-                if remaining < 0:
-                    add('expiry_date', name, name, _different('The printed validity date has passed. Check renewal requirements.'))
-                elif remaining <= limit:
-                    add('expiry_date', name, name, _different(f'The document expires within the configured {limit}-day warning window. Check service validity requirements.', True))
-        if 'electricity' in typ and 'recent_bill_days' in policy and data.get('issue_date'):
-            issued, _ = legacy._parse_date(data['issue_date'])
-            if not issued or issued > current_date:
-                add('issue_date', name, name, _review())
-            elif (current_date - issued).days > int(policy['recent_bill_days']):
-                add('issue_date', name, name, _different('The bill is older than the configured service age limit.', True))
-
     counts = {v: sum(c['result'] == v for c in comparisons) for v in ('Match', 'Possible Mismatch', 'Mismatch', 'Unable to Compare')}
     result.update(comparisons=comparisons, issues=issues, issuesFound=len(issues),
                   summary={'totalComparisons': len(comparisons), 'matches': counts['Match'],
