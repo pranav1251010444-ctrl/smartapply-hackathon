@@ -1,3 +1,5 @@
+import { normalizeNameMismatchPayload } from "./nameComparison.js";
+
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 
 function handleLoginRequired(msg) {
@@ -83,7 +85,7 @@ export async function fetchChecklistStatus(serviceName, sessionId, variant) {
   )}/status?session_id=${encodeURIComponent(sessionId)}&variant=${encodeURIComponent(
     variant
   )}`;
-  return request(url);
+  return request(url).then(normalizeNameMismatchPayload);
 }
 
 // Serialize document reads on this memory-limited CPU; failed jobs never stall the queue.
@@ -282,7 +284,7 @@ export async function fetchChecklistMismatches(serviceName, sessionId, variant) 
   )}/mismatches?session_id=${encodeURIComponent(sessionId)}&variant=${encodeURIComponent(
     variant
   )}`;
-  return request(url);
+  return request(url).then(normalizeNameMismatchPayload);
 }
 
 export async function postMismatchDecision(
@@ -374,7 +376,7 @@ export async function fetchVerificationReport(serviceName, variant = "adult") {
   const url = `${API_BASE}/api/report/${encodeURIComponent(
     serviceName
   )}?variant=${encodeURIComponent(variant)}`;
-  return request(url);
+  return request(url).then(normalizeNameMismatchPayload);
 }
 
 export async function sendChatMessage(payload) {

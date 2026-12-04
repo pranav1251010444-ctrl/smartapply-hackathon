@@ -110,10 +110,10 @@ def _fold_diacritics(text):
 
 
 def normalize_text(value):
-    """Lowercase, strip punctuation, collapse whitespace."""
+    """Case-fold, strip punctuation, collapse whitespace."""
     if not value:
         return ""
-    value = _fold_diacritics(value).lower().strip()
+    value = _fold_diacritics(value).casefold().strip()
     value = re.sub(r"[^\w\s]", "", value)
     value = re.sub(r"\s+", " ", value)
     return value
@@ -323,10 +323,23 @@ def compare_names(name_a, name_b):
     short_tokens, long_tokens = (tokens_a, tokens_b) if len(tokens_a) <= len(tokens_b) else (tokens_b, tokens_a)
     short_name, long_name = (name_a, name_b) if len(tokens_a) <= len(tokens_b) else (name_b, name_a)
 
-    # 1. Exact token subset match: middle/father's name omitted on one document
+    # 1. Exact token subset match: middle/father's name omitted on one document.
+    # If only two tokens are present, they must be the first and last tokens of
+    # the longer name; matching an arbitrary middle+last pair is not enough.
+    two_token_non_edge_subset = False
     if set(short_tokens) < set(long_tokens):
         if len(short_tokens) >= 2:
-            return "Match", "match", 1.0, f"Names match: one document includes an additional middle/father's name ('{short_name}' vs '{long_name}').", None
+            if len(short_tokens) == 2:
+                same_edges = (
+                    short_tokens[0] == long_tokens[0] and short_tokens[-1] == long_tokens[-1]
+                ) or (
+                    short_tokens[0] == long_tokens[-1] and short_tokens[-1] == long_tokens[0]
+                )
+                if same_edges:
+                    return "Match", "match", 1.0, f"Names match: first and last names agree; one document includes a middle name ('{short_name}' vs '{long_name}').", None
+                two_token_non_edge_subset = True
+            else:
+                return "Match", "match", 1.0, f"Names match: one document includes an additional middle/father's name ('{short_name}' vs '{long_name}').", None
         elif len(short_tokens) == 1:
             return "Possible Mismatch", "possible_mismatch", 0.70, (
                 f"Single name token match ('{short_name}' vs '{long_name}'): only one name part matches. Verify if this represents the same person."
@@ -355,7 +368,7 @@ def compare_names(name_a, name_b):
             matched_long_indices.add(best_match_idx)
             matched_pairs.append((s_tok, long_tokens[best_match_idx], best_score))
 
-    if len(matched_pairs) == len(short_tokens) and len(short_tokens) >= 2:
+    if len(matched_pairs) == len(short_tokens) and len(short_tokens) >= 2 and not two_token_non_edge_subset:
         avg_score = round(sum(s for _, _, s in matched_pairs) / len(matched_pairs), 2)
         initial_used = any(is_initial_match(s, l) or is_initial_match(l, s) for s, l, _ in matched_pairs)
         if initial_used:
