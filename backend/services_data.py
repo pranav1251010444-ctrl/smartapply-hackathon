@@ -57,7 +57,7 @@ OFFICIAL_PORTALS = {
     },
     "PAN Card": {
         "name": "Protean NSDL / UTIITSL PAN Portal",
-        "url": "https://www.onlineservices.nsdl.com/paam/endUserRegisterContact.html",
+        "url": "https://onlineservices.proteantech.in/paam/endUserRegisterContact.html",
         "authority": "Income Tax Department, Government of India",
         "description": "Official portal for new PAN cards, reprints, and personal data corrections.",
     },

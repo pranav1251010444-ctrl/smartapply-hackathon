@@ -244,7 +244,7 @@ def rule_based_fallback_answer(message, user_lang, service_name=None, variant="a
             field = "address"
 
         sources.append({"title": "UIDAI Official Portal", "url": "https://myaadhaar.uidai.gov.in"})
-        sources.append({"title": "Protean eGov NSDL", "url": "https://www.onlineservices.nsdl.com"})
+        sources.append({"title": "Protean eGov PAN Services", "url": "https://onlineservices.proteantech.in/paam/endUserRegisterContact.html"})
 
         if user_lang == "mr":
             reply = (
@@ -264,7 +264,7 @@ def rule_based_fallback_answer(message, user_lang, service_name=None, variant="a
             reply = (
                 f"To correct a discrepancy in your **{field}** across official records:\n"
                 "- **Aadhaar Card:** Update demographics via myAadhaar (https://myaadhaar.uidai.gov.in) or visit an authorized Aadhaar Seva Kendra for mandatory biometric verification.\n"
-                "- **PAN Card:** Submit Form 49A correction on the official Protean NSDL portal (https://www.onlineservices.nsdl.com).\n"
+                "- **PAN Card:** Use the official Protean PAN application portal for new applications or change requests (https://onlineservices.proteantech.in/paam/endUserRegisterContact.html).\n"
                 "- **10th Marksheet:** Apply for correction through your respective state or CBSE board portal."
             )
         suggestions = ["Where is the nearest Aadhaar Seva Kendra?", "What are the fees for PAN correction?"]

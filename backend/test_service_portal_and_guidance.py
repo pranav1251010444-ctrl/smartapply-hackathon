@@ -64,7 +64,7 @@ class TestServicePortalAndGuidance(unittest.TestCase):
         # 2. PAN Card
         g_pan = get_guidance("PAN Card", "name")
         self.assertEqual(g_pan["document"], "pan")
-        self.assertTrue("onlineservices.nsdl.com" in g_pan["portal_url"])
+        self.assertTrue("onlineservices.proteantech.in" in g_pan["portal_url"])
 
         # 3. 10th Marksheet
         g_marksheet = get_guidance("10th Marksheet", "name")

@@ -46,7 +46,7 @@ CORRECTION_GUIDE = {
         "name": {
             "channel": "online",
             "portal": "Protean (NSDL) / UTIITSL PAN Portal",
-            "portal_url": "https://www.onlineservices.nsdl.com/paam/endUserRegisterContact.html",
+            "portal_url": "https://onlineservices.proteantech.in/paam/endUserRegisterContact.html",
             "source_url": "https://www.incometax.gov.in/",
             "form": "PAN Correction Request (Changes or Correction in existing PAN Data)",
             "notes": "Paperless online application via Aadhaar e-KYC or digital e-Sign. Attach proof of identity matching the corrected name.",
@@ -57,7 +57,7 @@ CORRECTION_GUIDE = {
         "dob": {
             "channel": "online",
             "portal": "Protean (NSDL) / UTIITSL PAN Portal",
-            "portal_url": "https://www.onlineservices.nsdl.com/paam/endUserRegisterContact.html",
+            "portal_url": "https://onlineservices.proteantech.in/paam/endUserRegisterContact.html",
             "source_url": "https://www.incometax.gov.in/",
             "form": "PAN Correction Request (Changes or Correction in existing PAN Data)",
             "notes": "Upload valid Birth Certificate, 10th Marksheet, or Aadhaar Card as proof of date of birth.",
@@ -68,7 +68,7 @@ CORRECTION_GUIDE = {
         "address": {
             "channel": "online",
             "portal": "Protean (NSDL) / UTIITSL PAN Portal",
-            "portal_url": "https://www.onlineservices.nsdl.com/paam/endUserRegisterContact.html",
+            "portal_url": "https://onlineservices.proteantech.in/paam/endUserRegisterContact.html",
             "source_url": "https://www.incometax.gov.in/",
             "form": "Online PAN Address Update through Aadhaar",
             "notes": "Paperless address update using Aadhaar e-KYC authentication.",
