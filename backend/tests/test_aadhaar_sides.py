@@ -142,3 +142,15 @@ def test_bilingual_invalid_dob_is_not_a_year():
 def test_labelled_month_name_dob():
     from aadhaar_fields import extract_sides
     assert extract_sides({'text': 'Date of Birth: 19 August 2002'})['dob'] == '2002-08-19'
+
+@pytest.mark.parametrize("rows, expected", [
+    ("Mira Rao\nor", "Mira Rao"),
+    ("Name: OR", None),
+    ("Name: O.R.\nMira", "Mira"),
+])
+def test_holder_ignores_or_noise(rows, expected):
+    text = rows + "\nDOB: 19/08/2002"
+    result = enrich_fields({"name": "or"}, {"text": text}, "Aadhaar Card")
+    assert result["name"] == expected
+    if expected is None:
+        assert result["needsReview"]["name"]

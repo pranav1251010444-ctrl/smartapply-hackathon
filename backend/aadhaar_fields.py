@@ -93,7 +93,7 @@ def _holder(value):
         if len(latin) == 1:
             value = latin[0]
     name = person(value)
-    if name and (name.casefold() in {'to', 'english', 'details'} or
+    if name and (name.casefold().replace('.', '').strip() in {'or', 'to', 'english', 'details'} or
                  re.search(r'\b(?:father|mother|guardian|husband|care\s+of|son\s+of|daughter\s+of)\b', name, re.I)):
         return None
     if name and not re.search(r'\b(?:government|india|authority|identification|aadhaar|uidai|download|enrol|issued|signature|male|female|gender|proof|citizenship|information|verify)\b', name, re.I):
