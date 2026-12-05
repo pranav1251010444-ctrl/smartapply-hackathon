@@ -40,6 +40,27 @@ def _regions(ocr_data):
             regions.append([normalize_digits(line['text']).strip() for line in
                             sorted(lines, key=lambda line: (line.get('bbox', [0, 0])[1], line.get('bbox', [0])[0]))])
             continue
+        # On bilingual backs the heading is centred over the English column.
+        # Locate its first body row below the heading, then follow that column.
+        english = [w for w in words if re.fullmatch(r'Address[:：]?', w['text'].strip(), re.I)]
+        for heading in english:
+            x, y, _, bottom = heading['bbox']
+            if x < .48:
+                continue
+            starts = [w for w in words if re.match(r'^(?:[CSDW]/[O0]|care of)\b', w['text'], re.I)
+                      and .38 <= w['bbox'][0] <= x + .08 and bottom - .01 <= w['bbox'][1] <= bottom + .15]
+            if starts:
+                first = min(starts, key=lambda w: w['bbox'][1])
+                column = [w for w in words if w['bbox'][0] >= first['bbox'][0] - .025
+                          and w['bbox'][1] >= first['bbox'][1] - .01]
+                region = ['Address:', *map(normalize_digits, _visual_rows(column))]
+                address, pin = _address_block(region, 0, '', True)
+                if address and pin:
+                    regions.append(region)
+                    words = [w for w in words if w['bbox'][3] < y]
+                    break
+        if not words:
+            continue
         intervals = sorted((w['bbox'][0], w['bbox'][2]) for w in words)
         gaps, end = [], intervals[0][1]
         for start, stop in intervals[1:]:

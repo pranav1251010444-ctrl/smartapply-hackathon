@@ -7,7 +7,7 @@ import re
 import unicodedata
 from datetime import date, datetime
 
-OCR_VERSION = "5.12-digilocker-addresses"
+OCR_VERSION = "5.13-bilingual-address"
 FIELDS = ("name", "father_name", "guardian_name", "mother_name", "spouse_name",
           "dob", "gender", "place_of_birth", "address", "pincode", "mobile_number",
           "doc_number", "issue_date", "expiry_date", "issuing_authority",
@@ -420,10 +420,12 @@ def enrich_fields(result, ocr_data, chosen_option=None):
         for line in lines:
             box = line.get("bbox")
             address = line.get("text", "").strip()
-            if not box or box[0] > .3 or box[1] > .35 or not re.search(r"\b[1-9]\d{5}$", address):
+            if not box or box[0] > .3 or box[1] > .35 or not re.search(r"\b[1-9]\d{2}[ -]?\d{3}[., ]*$", address):
                 continue
             if not re.search(r"\b(?:galli|road|lane|nagar|street|colony|village|society|sector)\b", address, re.I):
                 continue
+            postal = re.search(r"\b([1-9]\d{2})[ -]?(\d{3})[., ]*$", address)
+            fields["pincode"].update(value="".join(postal.groups()), confidence=.7, needs_review=True)
             fields["address"].update(value=address, confidence=.7, needs_review=True)
             candidates = [row for row in lines if row.get("bbox")
                           and row.get("page", 1) == line.get("page", 1)

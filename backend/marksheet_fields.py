@@ -4,7 +4,7 @@ import re
 LABELS = {
     "father_name": r"(?:father(?:['’]?s)?(?:\s*/\s*guardian(?:['’]?s)?)?\s*name|name\s*of\s*father|वडिलांचे\s*नाव|पिता\s*का\s*नाम)",
     "mother_name": r"(?:mother(?:['’]?s)?\s*name|name\s*of\s*mother|आईचे\s*नाव|माता\s*का\s*नाम)",
-    "name": r"(?:candidate(?:['’]?s)?\s*(?:full\s*)?name|student(?:['’]?s)?\s*(?:full\s*)?name|name\s*of\s*(?:the\s*)?(?:candidate|student|pupil)|full\s+name|candidate(?:['’]?s)?\s+surname\s*(?:and|&)\s+name|this\s+is\s+to\s+certify\s+that|(?m:^\s*name\s*[:：])|उमेदवाराचे\s*(?:पूर्ण\s*)?नाव)",
+    "name": r"(?:candidate(?:['’]?s)?\s*(?:full\s*)?name|student(?:['’]?s)?\s*(?:full\s*)?name|name\s*of\s*(?:the\s*)?(?:candidate|student|pupil)|full\s+name|candidate(?:['’]?s)?\s+surname\s*(?:and|&)\s+name|(?:this\s+is\s+to\s+)?certif[yv]\s+that|(?m:^\s*name\s*[:：])|उमेदवाराचे\s*(?:पूर्ण\s*)?नाव)",
     "dob": r"(?:date\s*of\s*birth(?:\s*\(in\s*(?:figures|words)\))?|birth\s*date|d\.?\s*o\.?\s*b\.?|जन्म\s*(?:दिनांक|तारीख)|जन्मतिथि)",
     "roll_number": r"(?:roll\s*(?:no\.?|number))",
     "unique_id": r"(?:unique\s*(?:id|identification)(?:\s*(?:no\.?|number))?|\buid\b)",
