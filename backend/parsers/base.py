@@ -202,6 +202,28 @@ def is_notice_or_garbage_line(line_text, min_confidence=None):
     return False
 
 
+_ADDRESS_LABEL = re.compile(
+    r"^(?:(?:present|permanent|current|residential)\s+)?address"
+    r"(?:\s+(?:details?|of\s+(?:the\s+)?(?:passport\s+)?holder))?\s*[:#：-]?\s*",
+    re.I,
+)
+_ADDRESS_ANCHOR = re.compile(
+    r"\b(?:(?:present|permanent|current|residential)\s+)?address"
+    r"(?:\s+(?:details?|of\s+(?:the\s+)?(?:passport\s+)?holder))?\b|"
+    r"\b(?:C/O|S/O|D/O|W/O|Care\s+of|Son\s+of|Daughter\s+of|Wife\s+of)\b|"
+    r"पत्ता|पता|निवास",
+    re.I,
+)
+_ADDRESS_END = re.compile(
+    r"^(?:passport\s*(?:no|number)|file\s*(?:no|number)|date\s+of\s+"
+    r"(?:birth|issue|expiry)|dob|place\s+of\s+birth|sex|gender|nationality|"
+    r"given\s+names?|surname|mother(?:'s)?\s+name|father(?:'s)?\s+name|"
+    r"downloaded\s+(?:on|from)|issued\s+at|signature|\d+\s*/\s*\d+)",
+    re.I,
+)
+_INDIA_PIN = re.compile(r"(?<!\d)([1-8]\d{2})[\s-]?(\d{3})(?!\d)")
+
+
 def extract_clean_address(lines, text=None, max_lines=6):
     """
     Extracts an address starting at Address / C/O / S/O / D/O / W/O anchor
@@ -225,18 +247,24 @@ def extract_clean_address(lines, text=None, max_lines=6):
 
     start_idx = None
 
-    # Find starting anchor
+    # Prefer an explicit address label over a relation field elsewhere in the
+    # document. DigiLocker PDFs often put the full address on several rows.
     for idx, line in enumerate(lines):
-        lt = line.get("text", "")
-        if re.search(r"\b(?:Address|C/O|S/O|D/O|W/O|Care\s+of|Son\s+of|Daughter\s+of|Wife\s+of|पत्ता|पता|निवास)\b", lt, re.I):
+        if _ADDRESS_LABEL.match(line.get("text", "").strip()):
             start_idx = idx
             break
+
+    if start_idx is None:
+        for idx, line in enumerate(lines):
+            if _ADDRESS_ANCHOR.search(line.get("text", "")):
+                start_idx = idx
+                break
 
     if start_idx is None:
         # Fallback: line containing 6-digit PIN
         for idx, line in enumerate(lines):
             lt = line.get("text", "")
-            if re.search(r"\b[1-9]\d{5}\b", lt) and not is_notice_or_garbage_line(lt):
+            if _INDIA_PIN.search(lt) and not is_notice_or_garbage_line(lt):
                 start_idx = max(0, idx - 2)
                 break
 
@@ -244,11 +272,14 @@ def extract_clean_address(lines, text=None, max_lines=6):
         return None, 0.0, True
 
     collected_lines = []
-    found_pin = False
+    found_pin = None
 
     for curr_idx in range(start_idx, min(len(lines), start_idx + max_lines)):
         curr_line = lines[curr_idx]
         curr_text = curr_line.get("text", "").strip()
+
+        if curr_idx > start_idx and _ADDRESS_END.match(curr_text):
+            break
 
         line_conf = curr_line.get("confidence", 100.0)
         if line_conf < 35.0:
@@ -258,20 +289,37 @@ def extract_clean_address(lines, text=None, max_lines=6):
             continue
 
         if curr_idx == start_idx:
-            cleaned_start = re.sub(r"^(?:Address|पत्ता|पता|निवास)\s*[:\-]?\s*", "", curr_text, flags=re.I).strip()
+            cleaned_start = _ADDRESS_LABEL.sub("", curr_text).strip()
+            cleaned_start = re.sub(r"^(?:पत्ता|पता|निवास)\s*[:：#-]?\s*", "", cleaned_start, flags=re.I).strip()
             if cleaned_start:
                 collected_lines.append(cleaned_start)
         else:
             collected_lines.append(curr_text)
 
-        if re.search(r"\b[1-9]\d{5}\b", curr_text):
-            found_pin = True
+        # Looking across rows handles OCR/PDF text layers that split a PIN as
+        # “422” / “007”. Only accept a PIN at the address end (optionally before
+        # “India”), so house numbers earlier in the address are not mistaken for it.
+        combined = " ".join(collected_lines)
+        for match in reversed(list(_INDIA_PIN.finditer(combined))):
+            trailing = combined[match.end():].strip(" \t,;.-")
+            if not trailing or re.fullmatch(r"India", trailing, re.I):
+                found_pin = (match, combined)
+                break
+        if found_pin:
             break
 
     if not collected_lines:
         return None, 0.0, True
 
     combined = ", ".join(collected_lines)
+    if found_pin:
+        match, combined = found_pin
+        # Normalize grouped/spaced OCR digits and drop only a trailing country
+        # word. The user can compare the saved result against the source image.
+        prefix = combined[:match.start()]
+        if prefix and not prefix[-1].isspace():
+            prefix += " "
+        combined = prefix + "".join(match.groups())
     combined = re.sub(r"\s+", " ", combined).strip(" ,/-.:;")
 
     tokens = combined.split()

@@ -65,8 +65,36 @@ def test_bilingual_aadhaar_address_prefers_english_and_keeps_parts(engine):
     assert 'Hari-Har Medical Stores' in address
     assert 'Satpur' in address and 'Nashik' in address
     assert 'Maharashtra' in address
+    assert address.count('422007') == 1
+    assert address.count('Maharashtra') == 1
     assert not any('\u0900' <= char <= '\u097f' for char in address)
     assert result['pincode'] == '422007'
+
+
+def test_aadhaar_postcode_comes_from_address_end_not_house_number():
+    from aadhaar_fields import extract_sides
+    text = ('Address: Block 123456, House 27, Example Lane\n'
+            'Sample Nagar, Nashik\n'
+            'Maharashtra - 422 007\n'
+            'Download Date: 01/12/2026')
+    result = extract_sides({'text': text})
+    assert result['pincode'] == '422007'
+    assert 'Maharashtra' in result['address']
+    assert result['address'].endswith('422007')
+
+
+def test_aadhaar_postcode_can_be_split_across_ocr_rows():
+    from aadhaar_fields import extract_sides
+    result = extract_sides({'text': ('Address: C/O Meera Example, House 27, Ghatol Lane\n'
+                                     'Satpur, Nashik, Maharashtra - 422\n007\nDownload Date: 01/12/2026')})
+    assert result['pincode'] == '422007'
+    assert result['address'].endswith('422007')
+
+
+def test_aadhaar_does_not_promote_an_interior_house_number_to_pincode():
+    from aadhaar_fields import extract_sides
+    result = extract_sides({'text': 'Address: Block 123456, Ghatol Lane, Satpur, Nashik'})
+    assert result['pincode'] is None
 
 
 def test_split_labels_and_year_of_birth_do_not_invent_date():

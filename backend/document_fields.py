@@ -7,7 +7,7 @@ import re
 import unicodedata
 from datetime import date, datetime
 
-OCR_VERSION = "5.10-address-and-certificates"
+OCR_VERSION = "5.12-digilocker-addresses"
 FIELDS = ("name", "father_name", "guardian_name", "mother_name", "spouse_name",
           "dob", "gender", "place_of_birth", "address", "pincode", "mobile_number",
           "doc_number", "issue_date", "expiry_date", "issuing_authority",
@@ -273,6 +273,13 @@ def enrich_fields(result, ocr_data, chosen_option=None):
     from label_identity import extract_label_identity, identity_record
     is_passport = "passport" in doc_type.lower()
     inferred = set()
+    passport_address = None
+    passport_address_confidence = 0.0
+    if is_passport:
+        from parsers.base import extract_clean_address
+        passport_address, passport_address_confidence, _ = extract_clean_address(
+            (ocr_data or {}).get("lines", []), text=text, max_lines=12
+        )
     if is_passport or re.search(r"\bpan\b", doc_type, re.I):
         by_page = {}
         for line in (ocr_data or {}).get("lines", []):
@@ -292,6 +299,11 @@ def enrich_fields(result, ocr_data, chosen_option=None):
         value = result.get(field)
         confidence = min(float(base_conf.get(field, .55 if value else 0)), word_conf or .55)
         explicit = labelled(text, LABELS[field]) if field in LABELS else None
+        if is_passport and field == "address":
+            explicit = None
+            if passport_address:
+                value = passport_address
+                confidence = min(.9, passport_address_confidence, word_conf or .55)
         if explicit:
             value, confidence = explicit, min(.92, word_conf or .55)
         if field in labelled_identity:
@@ -318,9 +330,26 @@ def enrich_fields(result, ocr_data, chosen_option=None):
         if field == "gender" and value:
             value = {"m": "Male", "male": "Male", "पुरुष": "Male", "f": "Female", "female": "Female", "महिला": "Female", "स्त्री": "Female", "transgender": "Transgender", "other": "Other"}.get(str(value).strip().lower())
         if field == "pincode":
-            source = str(value or "") if aadhaar else str(value or result.get("address") or labelled(text, LABELS["address"]) or "")
-            pins = set(re.findall(r"(?<!\d)[1-9]\d{5}(?!\d)", source))
-            value = next(iter(pins)) if len(pins) == 1 else None
+            if aadhaar:
+                value = str(value) if value else None
+            elif is_passport:
+                source = str(passport_address or result.get("address") or labelled(text, LABELS["address"]) or "")
+                pin_matches = list(re.finditer(r"(?<!\d)([1-8]\d{2})[\s-]?(\d{3})(?!\d)", source))
+                value = None
+                for pin_match in reversed(pin_matches):
+                    trailing = source[pin_match.end():].strip(" \t,;.-")
+                    if not trailing or re.fullmatch(r"(?:India|Ind)", trailing, re.I):
+                        value = "".join(pin_match.groups())
+                        break
+            else:
+                source = str(value or result.get("address") or labelled(text, LABELS["address"]) or "")
+                pin_matches = list(re.finditer(r"(?<!\d)([1-8]\d{2})[\s-]?(\d{3})(?!\d)", source))
+                value = None
+                for pin_match in reversed(pin_matches):
+                    trailing = source[pin_match.end():].strip(" \t,;.-")
+                    if not trailing or re.fullmatch(r"(?:India|Ind)", trailing, re.I):
+                        value = "".join(pin_match.groups())
+                        break
             if value:
                 confidence = min(.92, word_conf or .55)
         if field == "mobile_number" and value:

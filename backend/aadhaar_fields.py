@@ -87,12 +87,25 @@ def _prefer_latin(options):
 
 ADDRESS_START = re.compile(r'^' + ADDRESS_LABEL + r'(?=$|[\s:：-])\s*[:：-]?\s*', re.I)
 CARE_OF = re.compile(r'^(?:[CSDW]\s*/\s*[O0]|care\s+of)\b', re.I)
-POSTCODE = re.compile(r'(?<!\d)([1-9]\d{2})\s?(\d{3})(?!\d)')
+POSTCODE = re.compile(r'(?<!\d)([1-8]\d{2})\s?(\d{3})(?!\d)')
+
+
+def _address_postcode(text):
+    """Use a postal code at the end of the address row or beside its PIN label."""
+    matches = list(POSTCODE.finditer(text))
+    for match in reversed(matches):
+        before = text[:match.start()]
+        after = text[match.end():].strip(' \t,;.-')
+        labelled_pin = re.search(r'\b(?:pin|postal)\s*(?:code)?\s*[:#：-]?\s*$', before, re.I)
+        if not after or re.fullmatch(r'(?:india|ind)', after, re.I) or labelled_pin:
+            return match
+    return None
 
 
 def _address_block(rows, index, first, require_pin):
     parts = []
-    for offset, line in enumerate([first, *rows[index+1:index+13]]):
+    address_rows = [first, *rows[index+1:index+13]]
+    for offset, line in enumerate(address_rows):
         if offset and ADDRESS_START.match(line):
             break
         boundary = re.search(STOP + r'|\b(?:virtual ID|signature|QR code)\b', line, re.I)
@@ -104,16 +117,20 @@ def _address_block(rows, index, first, require_pin):
         if re.search(r'[A-Za-z]', content):
             content = re.sub(r'[\u0900-\u097f]+', ' ', content)
             content = re.sub(r'\s+', ' ', content).strip(' :：|/-')
+            # When OCR puts both language columns on one baseline, keep the
+            # English location segment containing the final PIN. This avoids
+            # saving the same state/PIN twice while retaining earlier address
+            # rows such as the house number and street.
+            postcode_matches = list(POSTCODE.finditer(content))
+            if had_devanagari and len(postcode_matches) > 1:
+                last_postcode = postcode_matches[-1]
+                last_comma = content.rfind(',', 0, last_postcode.start())
+                if last_comma >= 0 and re.search(r'[A-Za-z]', content[last_comma + 1:last_postcode.start()]):
+                    content = content[last_comma + 1:].strip(' ,')
         content = re.sub(r'^(?:(?:Address|पत्ता|पता)\s*[:：-]?\s*)+', '', content, flags=re.I)
         content = re.sub(r'\b(?:[CSDW]\s*/\s*O)\s*[:：]?\s*(?=,)', '', content, flags=re.I)
         content = re.sub(r'\s+', ' ', content).strip(' ,;')
-        postcode_matches = list(POSTCODE.finditer(content))
-        if had_devanagari and len(postcode_matches) > 1:
-            last_postcode = postcode_matches[-1]
-            last_comma = content.rfind(',', 0, last_postcode.start())
-            if last_comma >= 0 and re.search(r'[A-Za-z]', content[last_comma + 1:last_postcode.start()]):
-                content = content[last_comma + 1:].strip(' ,')
-        pin = POSTCODE.search(content)
+        pin = _address_postcode(content)
         if pin:
             digits = ''.join(pin.groups())
             parts.append(content[:pin.start()] + digits)
@@ -121,6 +138,22 @@ def _address_block(rows, index, first, require_pin):
             address = re.sub(r'\s*[,;]\s*', ', ', address)
             address = re.sub(r'(?:,\s*){2,}', ', ', address).strip(' ,')
             return (address, digits) if len(address.split()) >= 3 else (None, None)
+        # OCR may split an end-of-address PIN across two baselines, e.g.
+        # “Maharashtra - 422” / “007”. Join only the exact 3+3 digit pair.
+        fragment = re.search(r'(?<!\d)([1-8]\d{2})\s*$', content)
+        if fragment and offset + 1 < len(address_rows):
+            next_line = address_rows[offset + 1]
+            next_line = re.sub(r'[\u0900-\u097f]+', ' ', next_line)
+            next_line = re.sub(r'\s+', ' ', next_line).strip(' :：|/- ,;')
+            next_pin = re.fullmatch(r'(\d{3})(?:\s+(?:India|Ind))?', next_line, re.I)
+            if next_pin:
+                digits = fragment[1] + next_pin[1]
+                prefix = content[:fragment.start()].rstrip(' ,;-')
+                parts.append((prefix + ' ' if prefix else '') + digits)
+                address = ' '.join(filter(None, parts)).strip()
+                address = re.sub(r'\s*[,;]\s*', ', ', address)
+                address = re.sub(r'(?:,\s*){2,}', ', ', address).strip(' ,')
+                return (address, digits) if len(address.split()) >= 3 else (None, None)
         if content.strip():
             parts.append(content.strip())
         if boundary:

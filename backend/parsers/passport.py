@@ -11,6 +11,7 @@ from .base import (
     parse_date_to_iso,
     clean_extracted_name,
     extract_words_matching_text,
+    extract_clean_address,
 )
 
 PASSPORT_STOPWORDS = {
@@ -110,14 +111,13 @@ def parse_passport(ocr_data, chosen_option=None):
             extracted["field_confidences"]["mother_name"] = calculate_field_confidence(w_matches, 1.0, 1.0)
 
     # 6. Address
-    addr_m = re.search(r"(?:Address\s*[:\-]?\s*)(.+?)(?:[1-9]\d{5})", text, re.I | re.DOTALL)
-    if addr_m:
-        full_addr_raw = addr_m.group(0).strip()
-        clean_addr = re.sub(r"^Address\s*[:\-]?\s*", "", full_addr_raw, flags=re.I).strip()
-        clean_addr = re.sub(r"\s+", " ", clean_addr)
-        if len(clean_addr.split()) >= 3:
-            extracted["address"] = clean_addr
-            w_matches = extract_words_matching_text(words, clean_addr)
-            extracted["field_confidences"]["address"] = calculate_field_confidence(w_matches, 1.0, 1.0)
+    clean_addr, addr_conf, addr_review = extract_clean_address(lines, text=text, max_lines=12)
+    if clean_addr:
+        extracted["address"] = clean_addr
+        w_matches = extract_words_matching_text(words, clean_addr)
+        extracted["field_confidences"]["address"] = min(
+            addr_conf,
+            calculate_field_confidence(w_matches, 1.0, 0.7 if addr_review else 1.0),
+        )
 
     return extracted

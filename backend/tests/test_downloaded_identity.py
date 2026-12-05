@@ -11,9 +11,12 @@ PAN = [
     "PAN No.: ABCZK1234F", "Aadhaar linking status: linked", "Downloaded on: 15/10/2026",
 ]
 PASSPORT = [
-    "Passport Details", "Name of Passport Holder: Reva Joshi", "Passport No.: T7654321",
-    "Date of Birth (DD/MM/YYYY): 27/05/1994", "Date of Issue: 11/08/2020",
-    "Date of Expiry: 10/08/2030", "File Number: Z1234567",
+    "Passport Details", "Name as printed on Passport: Reva Joshi", "Passport Number: T7654321",
+    "Date of Birth (DD/MM/YYYY): 27/05/1994", "Place of Birth: Pune",
+    "Date of Issue: 11/08/2020", "Date of Expiry: 10/08/2030",
+    "Father's Name: Sanjay Joshi", "Address: House No. 123456, Example Road, Test Nagar",
+    "Nashik, Maharashtra - 422", "007", "India", "File Number: Z1234567",
+    "Downloaded from DigiLocker", "Downloaded on: 15/10/2026",
 ]
 AADHAAR = [
     "e-Aadhaar", "Name of Aadhaar Holder: Nina Kale", "Year of Birth: 1998",
@@ -24,13 +27,14 @@ AADHAAR = [
 
 def make_pdf(path, rows, password=None, image_body=False):
     with pymupdf.open() as source, pymupdf.open() as pdf:
-        body = source.new_page(width=480, height=330)
+        page_height = max(380, 80 + 25 * len(rows))
+        body = source.new_page(width=480, height=page_height)
         for i, row in enumerate(rows):
-            body.insert_text((18, 34 + 27*i), row, fontsize=13)
+            body.insert_text((18, 34 + 25*i), row, fontsize=13)
         if image_body:
-            page = pdf.new_page(width=480, height=380)
+            page = pdf.new_page(width=480, height=page_height + 35)
             page.insert_image(body.rect, stream=body.get_pixmap(matrix=pymupdf.Matrix(2, 2)).tobytes("png"))
-            page.insert_text((16, 362), "Downloaded from DigiLocker. Verify this document using the QR code.")
+            page.insert_text((16, page_height + 15), "Downloaded from DigiLocker. Verify this document using the QR code.")
         else:
             pdf.insert_pdf(source)
         if password:
@@ -43,6 +47,7 @@ def make_pdf(path, rows, password=None, image_body=False):
     ("PAN Card", PAN, {"document_type": "PAN Card", "name": "Tara Kale", "father_name": "Arun Kale",
                        "dob": "2001-03-04", "doc_number": "ABCZK1234F"}),
     ("Passport", PASSPORT, {"name": "Reva Joshi", "dob": "1994-05-27", "doc_number": "T7654321",
+                            "father_name": "Sanjay Joshi", "pincode": "422007", "place_of_birth": "Pune",
                             "issue_date": "2020-08-11", "expiry_date": "2030-08-10"}),
     ("Aadhaar Card", AADHAAR, {"name": "Nina Kale", "dob": "1998", "doc_number": "XXXXXXXX0123",
                                "pincode": "411001"}),
@@ -58,6 +63,10 @@ def test_downloaded_text_pdf(tmp_path, monkeypatch, kind, rows, expected):
     actual = {key: result.get(key) for key in expected}
     actual["doc_number"] = (actual["doc_number"] or {}).get("number")
     assert actual == expected
+    if kind == "Passport":
+        address = result["address"]
+        assert address.endswith("422007") and address.count("123456") == 1
+        assert all(part in address for part in ("Example Road", "Test Nagar", "Nashik", "Maharashtra"))
 
 
 @pytest.mark.parametrize("kind,rows,expected", [
@@ -70,6 +79,11 @@ def test_scan_with_selectable_download_footer(tmp_path, kind, rows, expected):
     make_pdf(path, rows, image_body=True)
     result = extract_fields(str(path), path.name, kind)
     assert (result["name"], result["dob"], (result["doc_number"] or {}).get("number")) == expected
+    if kind == "Passport":
+        assert result["address"].endswith("422007")
+        assert result["address"].count("123456") == 1
+        assert result["pincode"] == "422007"
+        assert result["expiry_date"] == "2030-08-10"
 
 
 def test_pan_download_metadata_cannot_supply_holder_or_dob(tmp_path):

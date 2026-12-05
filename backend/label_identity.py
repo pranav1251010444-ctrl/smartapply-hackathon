@@ -34,7 +34,7 @@ PAN_LABELS = {
 PASSPORT_LABELS = {
     "given": r"given\s*names?(?:\s*\(s\))?",
     "surname": r"surname",
-    "name": r"name\s+of\s+(?:the\s+)?(?:passport\s+)?holder|passport\s+holder(?:['’]s)?\s+name|full\s+name|name",
+    "name": r"name\s+as\s+(?:per|printed\s+on)\s+passport|name\s+of\s+(?:the\s+)?(?:passport\s+)?holder|passport\s+holder(?:['’]s)?\s+name|full\s+name|name",
     "doc_number": r"passport\s*(?:number|no\.?)",
 }
 
